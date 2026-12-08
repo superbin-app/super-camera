@@ -801,7 +801,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.3</span>
+          <span class="label" style="color:var(--sky);">v2.4</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -820,6 +820,71 @@
         </label>
       </div>
       <button type="button" class="btn-icon" style="background:var(--blue); border-color:var(--blue); padding:11px 14px; width:100%;" onclick="saveAccountSettings()">설정 저장</button>
+
+      <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:4px; display:flex; flex-direction:column; gap:8px;">
+        <span class="label" style="color:var(--sky); font-weight:800;">워터마크 로고 · 폰트 · 날짜/시간 설정</span>
+
+        <div class="row-between" style="gap:6px; flex-wrap:wrap;">
+          <span class="label">회사 로고</span>
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button type="button" class="btn-icon" id="wmLogoNoneBtn" onclick="selectWmLogoMode('none')">없음</button>
+            <button type="button" class="btn-icon" id="wmLogoDefaultBtn" onclick="selectWmLogoMode('default')">수퍼빈(기본)</button>
+            <button type="button" class="btn-icon" onclick="document.getElementById('wmLogoFileInput').click()">로고 업로드</button>
+            <input type="file" id="wmLogoFileInput" accept="image/*" class="sr-only" onchange="handleWmLogoUpload(this)">
+          </div>
+        </div>
+
+        <div class="row-between" style="gap:6px;">
+          <span class="label">로고 크기 (<b id="wmLogoScaleLabel">100%</b>)</span>
+          <div style="display:flex; align-items:center; gap:4px;">
+            <button type="button" class="btn-icon" style="padding:3px 8px;" onclick="adjustWmRange('wmLogoScaleInput', -5)">-</button>
+            <input type="range" id="wmLogoScaleInput" min="50" max="180" value="100" oninput="onWmSettingChanged()" style="width:96px; accent-color:var(--sky);">
+            <button type="button" class="btn-icon" style="padding:3px 8px;" onclick="adjustWmRange('wmLogoScaleInput', 5)">+</button>
+            <button type="button" class="btn-icon" style="padding:3px 6px; font-size:11px;" onclick="adjustWmRange('wmLogoScaleInput', 0, 100)">100%</button>
+          </div>
+        </div>
+
+        <div class="row-between" style="gap:6px;">
+          <span class="label">글자 크기 (<b id="wmTextScaleLabel">100%</b>)</span>
+          <div style="display:flex; align-items:center; gap:4px;">
+            <button type="button" class="btn-icon" style="padding:3px 8px;" onclick="adjustWmRange('wmTextScaleInput', -5)">-</button>
+            <input type="range" id="wmTextScaleInput" min="75" max="150" value="100" oninput="onWmSettingChanged()" style="width:96px; accent-color:var(--sky);">
+            <button type="button" class="btn-icon" style="padding:3px 8px;" onclick="adjustWmRange('wmTextScaleInput', 5)">+</button>
+            <button type="button" class="btn-icon" style="padding:3px 6px; font-size:11px;" onclick="adjustWmRange('wmTextScaleInput', 0, 100)">100%</button>
+          </div>
+        </div>
+
+        <div class="row-between" style="gap:8px;">
+          <span class="label" style="white-space:nowrap;">폰트</span>
+          <select id="wmFontSelect" class="field" style="flex:1; padding:7px 9px;" onchange="onWmSettingChanged()">
+            <option value="sans">기본 고딕 (Sans)</option>
+            <option value="round">둥근 고딕</option>
+            <option value="serif">명조체 (Serif)</option>
+            <option value="mono">고정폭 (Mono)</option>
+          </select>
+        </div>
+
+        <div class="row-between" style="gap:8px;">
+          <span class="label" style="white-space:nowrap;">날짜 형식</span>
+          <select id="wmDateFormatSelect" class="field" style="flex:1; padding:7px 9px;" onchange="onWmSettingChanged()">
+            <option value="dmy">DD/MM/YYYY (09/12/2026)</option>
+            <option value="ymd_dash">YYYY-MM-DD (2026-12-09)</option>
+            <option value="ymd_dot">YYYY.MM.DD (2026.12.09)</option>
+            <option value="ymd_kor">YYYY년 MM월 DD일</option>
+          </select>
+        </div>
+
+        <div class="row-between" style="gap:8px;">
+          <span class="label" style="white-space:nowrap;">시간 형식</span>
+          <select id="wmTimeFormatSelect" class="field" style="flex:1; padding:7px 9px;" onchange="onWmSettingChanged()">
+            <option value="24hm">24시간 (14:30)</option>
+            <option value="24hms">24시간 초포함 (14:30:25)</option>
+            <option value="12hm">12시간 (오후 2:30)</option>
+          </select>
+        </div>
+
+        <canvas id="wmPreviewCanvas" width="480" height="220" style="width:100%; height:auto; border-radius:10px; border:1px solid var(--border); background:#1E293B;"></canvas>
+      </div>
     </div>
   </div>
 
@@ -854,6 +919,16 @@
     const SAVE_FOLDER_STORAGE = 'sb_cam_save_folder';
     const AUTO_SAVE_STORAGE = 'sb_cam_auto_save';
     const AUTO_SYNC_STORAGE = 'sb_cam_auto_sync';
+    const WM_LOGO_MODE_STORAGE = 'sb_cam_wm_logo_mode';
+    const WM_LOGO_DATA_STORAGE = 'sb_cam_wm_logo_data';
+    const WM_LOGO_SCALE_STORAGE = 'sb_cam_wm_logo_scale';
+    const WM_TEXT_SCALE_STORAGE = 'sb_cam_wm_text_scale';
+    const WM_FONT_STORAGE = 'sb_cam_wm_font';
+    const WM_DATE_FMT_STORAGE = 'sb_cam_wm_date_fmt';
+    const WM_TIME_FMT_STORAGE = 'sb_cam_wm_time_fmt';
+    const DEFAULT_SUPERBIN_LOGO_URL = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 72'%3E%3Crect x='2' y='2' width='256' height='68' rx='16' fill='%230284C7' stroke='%23FFFFFF' stroke-width='4'/%3E%3Ccircle cx='38' cy='36' r='16' fill='%2310B981' stroke='%23FFFFFF' stroke-width='3'/%3E%3Ctext x='66' y='45' fill='%23FFFFFF' font-family='sans-serif' font-size='28' font-weight='900' letter-spacing='1'%3ESUPERBIN%3C/text%3E%3C/svg%3E";
+    let cachedWmLogoImg = null;
+    let cachedWmLogoSrc = '';
     const WORK_SYNC_MAX_PHOTOS = 6;
     const WORK_SYNC_PHOTO_CHAR_BUDGET = 260000;
 
@@ -915,6 +990,130 @@
       if (!panel) return;
       if (typeof forceShow === 'boolean') panel.classList.toggle('hidden', !forceShow);
       else panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        syncWmSettingsToInputs();
+        renderWmPreview();
+      }
+    }
+
+    function getWmSettings() {
+      return {
+        logoMode: safeGetStorage(WM_LOGO_MODE_STORAGE) || 'default',
+        logoData: safeGetStorage(WM_LOGO_DATA_STORAGE) || '',
+        logoScale: Math.max(50, Math.min(180, Number(safeGetStorage(WM_LOGO_SCALE_STORAGE) || 100))),
+        textScale: Math.max(75, Math.min(150, Number(safeGetStorage(WM_TEXT_SCALE_STORAGE) || 100))),
+        fontKey: safeGetStorage(WM_FONT_STORAGE) || 'sans',
+        dateFmt: safeGetStorage(WM_DATE_FMT_STORAGE) || 'dmy',
+        timeFmt: safeGetStorage(WM_TIME_FMT_STORAGE) || '24hm'
+      };
+    }
+
+    function getWmFontFamily(fontKey) {
+      if (fontKey === 'serif') return 'Georgia, "Noto Serif KR", serif';
+      if (fontKey === 'mono') return '"Courier New", monospace';
+      if (fontKey === 'round') return '"Apple SD Gothic Neo", "Malgun Gothic", "Quicksand", sans-serif';
+      return 'sans-serif';
+    }
+
+    function preloadWmLogo() {
+      const s = getWmSettings();
+      if (s.logoMode === 'none') { cachedWmLogoImg = null; cachedWmLogoSrc = ''; return; }
+      const src = (s.logoMode === 'custom' && s.logoData) ? s.logoData : DEFAULT_SUPERBIN_LOGO_URL;
+      if (src === cachedWmLogoSrc && cachedWmLogoImg) return;
+      cachedWmLogoSrc = src;
+      const im = new Image();
+      im.onload = () => { cachedWmLogoImg = im; renderWmPreview(); };
+      im.src = src;
+    }
+
+    function syncWmSettingsToInputs() {
+      const s = getWmSettings();
+      const lScale = document.getElementById('wmLogoScaleInput');
+      const tScale = document.getElementById('wmTextScaleInput');
+      const fSel = document.getElementById('wmFontSelect');
+      const dSel = document.getElementById('wmDateFormatSelect');
+      const tmSel = document.getElementById('wmTimeFormatSelect');
+      if (lScale) lScale.value = String(s.logoScale);
+      if (tScale) tScale.value = String(s.textScale);
+      if (fSel) fSel.value = s.fontKey;
+      if (dSel) dSel.value = s.dateFmt;
+      if (tmSel) tmSel.value = s.timeFmt;
+      const lLbl = document.getElementById('wmLogoScaleLabel');
+      const tLbl = document.getElementById('wmTextScaleLabel');
+      if (lLbl) lLbl.textContent = `${s.logoScale}%`;
+      if (tLbl) tLbl.textContent = `${s.textScale}%`;
+
+      document.getElementById('wmLogoNoneBtn')?.style.setProperty('border-color', s.logoMode === 'none' ? 'var(--sky)' : '');
+      document.getElementById('wmLogoDefaultBtn')?.style.setProperty('border-color', s.logoMode === 'default' ? 'var(--sky)' : '');
+      preloadWmLogo();
+    }
+
+    function selectWmLogoMode(mode) {
+      safeSetStorage(WM_LOGO_MODE_STORAGE, mode);
+      syncWmSettingsToInputs();
+      renderWmPreview();
+    }
+
+    function handleWmLogoUpload(inputEl) {
+      const file = inputEl?.files?.[0];
+      if (inputEl) inputEl.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          safeSetStorage(WM_LOGO_DATA_STORAGE, reader.result);
+          safeSetStorage(WM_LOGO_MODE_STORAGE, 'custom');
+          syncWmSettingsToInputs();
+          renderWmPreview();
+          showToast('✓ 회사 로고 변경 완료');
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function adjustWmRange(inputId, delta, exactVal) {
+      const el = document.getElementById(inputId);
+      if (!el) return;
+      const min = Number(el.min || 50);
+      const max = Number(el.max || 180);
+      const next = typeof exactVal === 'number' ? exactVal : Math.max(min, Math.min(max, Number(el.value || 100) + delta));
+      el.value = String(next);
+      onWmSettingChanged();
+    }
+
+    function onWmSettingChanged() {
+      const lScale = document.getElementById('wmLogoScaleInput')?.value || '100';
+      const tScale = document.getElementById('wmTextScaleInput')?.value || '100';
+      const fKey = document.getElementById('wmFontSelect')?.value || 'sans';
+      const dFmt = document.getElementById('wmDateFormatSelect')?.value || 'dmy';
+      const tmFmt = document.getElementById('wmTimeFormatSelect')?.value || '24hm';
+      safeSetStorage(WM_LOGO_SCALE_STORAGE, lScale);
+      safeSetStorage(WM_TEXT_SCALE_STORAGE, tScale);
+      safeSetStorage(WM_FONT_STORAGE, fKey);
+      safeSetStorage(WM_DATE_FMT_STORAGE, dFmt);
+      safeSetStorage(WM_TIME_FMT_STORAGE, tmFmt);
+      const lLbl = document.getElementById('wmLogoScaleLabel');
+      const tLbl = document.getElementById('wmTextScaleLabel');
+      if (lLbl) lLbl.textContent = `${lScale}%`;
+      if (tLbl) tLbl.textContent = `${tScale}%`;
+      renderWmPreview();
+    }
+
+    function renderWmPreview() {
+      const canvas = document.getElementById('wmPreviewCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, '#334155');
+      bg.addColorStop(1, '#0F172A');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+      drawWatermarkOnCtx(ctx, w, h, {
+        startLoc: (tabletWorkState?.startLocation || '').trim() || '수퍼빈 현장 거점',
+        roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress || '경기도 성남시 분당구'
+      });
     }
 
     function saveAccountSettings() {
@@ -1037,10 +1236,26 @@
       const dd = String(kst.getUTCDate()).padStart(2, '0');
       const mm = String(kst.getUTCMonth() + 1).padStart(2, '0');
       const yyyy = kst.getUTCFullYear();
-      const hh = String(kst.getUTCHours()).padStart(2, '0');
+      const hh24 = kst.getUTCHours();
+      const hh = String(hh24).padStart(2, '0');
       const mi = String(kst.getUTCMinutes()).padStart(2, '0');
+      const ss = String(kst.getUTCSeconds()).padStart(2, '0');
       const days = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
-      return { dateDmy: `${dd}/${mm}/${yyyy}`, dayName: days[kst.getUTCDay()], timeHm: `${hh}:${mi}` };
+      const s = getWmSettings();
+
+      let dateStr = `${dd}/${mm}/${yyyy}`;
+      if (s.dateFmt === 'ymd_dash') dateStr = `${yyyy}-${mm}-${dd}`;
+      else if (s.dateFmt === 'ymd_dot') dateStr = `${yyyy}.${mm}.${dd}`;
+      else if (s.dateFmt === 'ymd_kor') dateStr = `${yyyy}년 ${mm}월 ${dd}일`;
+
+      let timeStr = `${hh}:${mi}`;
+      if (s.timeFmt === '24hms') timeStr = `${hh}:${mi}:${ss}`;
+      else if (s.timeFmt === '12hm') {
+        const ap = hh24 < 12 ? '오전' : '오후';
+        const h12 = hh24 % 12 || 12;
+        timeStr = `${ap} ${h12}:${mi}`;
+      }
+      return { dateDmy: dateStr, dayName: days[kst.getUTCDay()], timeHm: timeStr };
     }
 
     function wrapLines(ctx, text, maxWidth) {
@@ -1087,19 +1302,22 @@
     }
 
     function drawWatermarkOnCtx(ctx, width, height, meta) {
+      const wmCfg = getWmSettings();
+      const fontFamily = getWmFontFamily(wmCfg.fontKey);
+      const textScale = wmCfg.textScale / 100;
       const baseUnit = Math.min(width, height);
       const paddingX = baseUnit * 0.042;
       const paddingY = baseUnit * 0.042;
-      const fontTime = Math.round(baseUnit * 0.092);
-      const fontMeta = Math.round(baseUnit * 0.033);
-      const fontLoc = Math.round(baseUnit * 0.037);
-      const fontAddr = Math.round(baseUnit * 0.035);
+      const fontTime = Math.round(baseUnit * 0.092 * textScale);
+      const fontMeta = Math.round(baseUnit * 0.033 * textScale);
+      const fontLoc = Math.round(baseUnit * 0.037 * textScale);
+      const fontAddr = Math.round(baseUnit * 0.035 * textScale);
       const lineGap = baseUnit * 0.015;
 
-      const maxAddrWidth = width * 0.78;
-      ctx.font = `800 ${fontLoc}px sans-serif`;
+      const maxAddrWidth = width * 0.72;
+      ctx.font = `800 ${fontLoc}px ${fontFamily}`;
       const locLines = meta.startLoc ? wrapLines(ctx, meta.startLoc, maxAddrWidth) : [];
-      ctx.font = `700 ${fontAddr}px sans-serif`;
+      ctx.font = `700 ${fontAddr}px ${fontFamily}`;
       const addrSrc = (meta.roadAddress && meta.roadAddress !== meta.startLoc) ? meta.roadAddress : '';
       const addrLines = addrSrc ? wrapLines(ctx, addrSrc, maxAddrWidth) : [];
 
@@ -1122,7 +1340,7 @@
 
       let cursorY = height - paddingY;
       if (addrLines.length) {
-        ctx.font = `700 ${fontAddr}px sans-serif`;
+        ctx.font = `700 ${fontAddr}px ${fontFamily}`;
         ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
         for (let i = addrLines.length - 1; i >= 0; i--) {
           ctx.fillText(addrLines[i], paddingX, cursorY);
@@ -1131,7 +1349,7 @@
         cursorY -= interGap;
       }
       if (locLines.length) {
-        ctx.font = `800 ${fontLoc}px sans-serif`;
+        ctx.font = `800 ${fontLoc}px ${fontFamily}`;
         ctx.fillStyle = '#FFFFFF';
         for (let i = locLines.length - 1; i >= 0; i--) {
           ctx.fillText(locLines[i], paddingX, cursorY);
@@ -1141,7 +1359,7 @@
 
       const kst = formatKstParts(Date.now());
       const rowBaseY = cursorY - lineGap * 0.35;
-      ctx.font = `800 ${fontTime}px sans-serif`;
+      ctx.font = `800 ${fontTime}px ${fontFamily}`;
       ctx.fillStyle = '#FFFFFF';
       const timeW = ctx.measureText(kst.timeHm).width;
       ctx.fillText(kst.timeHm, paddingX, rowBaseY);
@@ -1153,11 +1371,19 @@
       ctx.fillRect(barX, rowBaseY - barH * 0.95, barW, barH);
 
       const metaX = barX + barW + baseUnit * 0.024;
-      ctx.font = `700 ${fontMeta}px sans-serif`;
+      ctx.font = `700 ${fontMeta}px ${fontFamily}`;
       ctx.fillStyle = '#FFFFFF';
       ctx.fillText(kst.dateDmy, metaX, rowBaseY - fontMeta * 1.15);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
       ctx.fillText(kst.dayName, metaX, rowBaseY - fontMeta * 0.05);
+
+      if (wmCfg.logoMode !== 'none' && cachedWmLogoImg && cachedWmLogoImg.naturalWidth > 0) {
+        const logoH = Math.max(16, Math.round(baseUnit * 0.085 * (wmCfg.logoScale / 100)));
+        const logoW = Math.round(logoH * (cachedWmLogoImg.naturalWidth / cachedWmLogoImg.naturalHeight));
+        const lx = width - paddingX - logoW;
+        const ly = height - paddingY - logoH;
+        ctx.drawImage(cachedWmLogoImg, lx, ly, logoW, logoH);
+      }
       ctx.shadowBlur = 0;
     }
 
@@ -2126,6 +2352,7 @@
       if (autoSyncEl) autoSyncEl.checked = autoSync;
 
       toggleSettingsPanel(false);
+      syncWmSettingsToInputs();
       loadAllGalleryFromDb();
       prefetchGpsAddressQuietly();
       if (savedId && savedPw) {
