@@ -466,51 +466,103 @@
       height: 100%;
       object-fit: contain;
       background: #000000;
+      transition: transform 0.16s ease-out;
+      transform-origin: center center;
     }
-    .cam-strip {
+    .cam-top-btn {
+      background: rgba(51, 65, 85, 0.85);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .cam-mode-pill {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(71, 85, 105, 0.9);
+      border-radius: 999px;
+      padding: 2px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .cam-mode-btn {
+      border: none;
+      background: transparent;
+      color: #CBD5E1;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .cam-mode-btn.active {
+      background: #FFFFFF;
+      color: #0F172A;
+    }
+    .cam-record-timer {
+      position: relative;
+      z-index: 3;
+      align-self: center;
+      margin-top: 6px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      background: rgba(220, 38, 38, 0.88);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+    }
+    .cam-zoom-row {
       position: relative;
       z-index: 3;
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 8px 14px 4px;
-      overflow-x: auto;
-      min-height: 68px;
-    }
-    .cam-strip-item {
-      position: relative;
-      width: 54px;
-      height: 54px;
-      flex: 0 0 auto;
-      border-radius: 8px;
-      overflow: hidden;
-      border: 2px solid rgba(255, 255, 255, 0.7);
-      background: #0F172A;
-    }
-    .cam-strip-item img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-    .cam-strip-del {
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      border: none;
-      background: rgba(239, 68, 68, 0.92);
-      color: #FFFFFF;
-      font-size: 11px;
-      font-weight: 900;
-      line-height: 1;
-      display: flex;
-      align-items: center;
       justify-content: center;
+      gap: 10px;
+      padding: 8px 0 4px;
+    }
+    .cam-zoom-btn {
+      min-width: 46px;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid #475569;
+      background: rgba(0, 0, 0, 0.55);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 800;
       cursor: pointer;
-      padding: 0;
+    }
+    .cam-zoom-btn.active {
+      background: rgba(15, 23, 42, 0.92);
+      border-color: #FACC15;
+      color: #FACC15;
+    }
+    .cam-shutter-inner.video-idle {
+      background: #EF4444;
+    }
+    .cam-shutter-inner.video-rec {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: #EF4444;
+    }
+    .thumb-video-badge {
+      position: absolute;
+      left: 4px;
+      bottom: 4px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(220, 38, 38, 0.9);
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 800;
     }
     .cam-flash {
       position: absolute;
@@ -645,21 +697,32 @@
     </div>
 
     <div class="cam-top">
-      <span class="dot" id="syncDot"></span>
-      <div class="cam-loc" id="camLocLabel">수퍼카메라</div>
-      <span class="pill" id="camCountPill">0장</span>
-      <button type="button" class="btn-icon" onclick="toggleSettingsPanel(true)" aria-label="설정">⚙</button>
+      <button type="button" class="cam-top-btn" id="camFlashBtn" onclick="cycleFlashMode()">⚡자동</button>
+      <div class="cam-mode-pill">
+        <button type="button" class="cam-mode-btn active" id="modePhotoBtn" onclick="setCamMode('photo')">사진</button>
+        <button type="button" class="cam-mode-btn" id="modeVideoBtn" onclick="setCamMode('video')">동영상</button>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; min-width:0; flex:1; justify-content:flex-end;">
+        <span class="dot" id="syncDot"></span>
+        <div class="cam-loc" id="camLocLabel" style="flex:0 1 auto; text-align:right;">수퍼카메라</div>
+        <button type="button" class="btn-icon" onclick="toggleSettingsPanel(true)" aria-label="설정">⚙</button>
+      </div>
     </div>
+    <div class="cam-record-timer hidden" id="camRecordTimer">● 00:00</div>
 
     <div style="margin-top:auto;">
-      <div class="cam-strip hidden" id="camStrip"></div>
+      <div class="cam-zoom-row">
+        <button type="button" class="cam-zoom-btn" id="zoomWideBtn" onclick="setCamZoom(0.6)">0.6x</button>
+        <button type="button" class="cam-zoom-btn active" id="zoom1xBtn" onclick="setCamZoom(1.0)">1x</button>
+        <button type="button" class="cam-zoom-btn" id="zoom2xBtn" onclick="setCamZoom(2.0)">2x</button>
+      </div>
       <div class="cam-bottom">
         <button type="button" class="cam-tray-btn" id="camTrayBtn" onclick="openTraySheet()" aria-label="사진함">
           <span>🖼</span>
           <span class="cam-tray-badge hidden" id="camTrayBadge">0</span>
         </button>
-        <button type="button" class="cam-shutter" onclick="captureFromBuiltInCamera()" aria-label="촬영">
-          <span class="cam-shutter-inner"></span>
+        <button type="button" class="cam-shutter" onclick="handleShutterClick()" aria-label="촬영">
+          <span class="cam-shutter-inner" id="camShutterInner"></span>
         </button>
         <button type="button" class="cam-send-btn" onclick="forceSyncNow()">전송</button>
       </div>
@@ -687,7 +750,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.1</span>
+          <span class="label" style="color:var(--sky);">v2.2</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -951,17 +1014,7 @@
       return renderWatermarkedSource(img, natW, natH, meta, maxDim, quality);
     }
 
-    function renderWatermarkedSource(source, natW, natH, meta, maxDim, quality) {
-      const scale = Math.min(1, maxDim / Math.max(natW, natH));
-      const width = Math.max(1, Math.round(natW * scale));
-      const height = Math.max(1, Math.round(natH * scale));
-
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(source, 0, 0, width, height);
-
+    function drawWatermarkOnCtx(ctx, width, height, meta) {
       const baseUnit = Math.min(width, height);
       const paddingX = baseUnit * 0.042;
       const paddingY = baseUnit * 0.042;
@@ -1033,6 +1086,29 @@
       ctx.fillText(kst.dateDmy, metaX, rowBaseY - fontMeta * 1.15);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
       ctx.fillText(kst.dayName, metaX, rowBaseY - fontMeta * 0.05);
+      ctx.shadowBlur = 0;
+    }
+
+    function drawZoomedSource(ctx, source, natW, natH, dstW, dstH, zoomRatio) {
+      const z = Math.max(1.0, zoomRatio || 1.0);
+      const cropW = natW / z;
+      const cropH = natH / z;
+      const sx = (natW - cropW) / 2;
+      const sy = (natH - cropH) / 2;
+      ctx.drawImage(source, sx, sy, cropW, cropH, 0, 0, dstW, dstH);
+    }
+
+    function renderWatermarkedSource(source, natW, natH, meta, maxDim, quality, zoomRatio = 1.0) {
+      const scale = Math.min(1, maxDim / Math.max(natW, natH));
+      const width = Math.max(1, Math.round(natW * scale));
+      const height = Math.max(1, Math.round(natH * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      drawZoomedSource(ctx, source, natW, natH, width, height, zoomRatio);
+      drawWatermarkOnCtx(ctx, width, height, meta);
 
       return canvas.toDataURL('image/jpeg', quality);
     }
@@ -1078,7 +1154,9 @@
       grid.innerHTML = recentThumbs.map((item, idx) => {
         const u = typeof item === 'string' ? item : item.dataUrl;
         const checked = typeof item === 'string' ? true : item.checked !== false;
-        return `<div class="thumb-box${checked ? '' : ' unchecked'}"><img src="${u}" alt="" onclick="toggleThumbCheck(${idx})"><button type="button" class="thumb-check-btn${checked ? ' checked' : ''}" onclick="toggleThumbCheck(${idx})" aria-label="전송 선택">${checked ? '✓' : ''}</button><button type="button" class="thumb-del-btn" onclick="deleteThumb(${idx})" aria-label="삭제">✕</button></div>`;
+        const isVid = typeof item === 'object' && item.type === 'video';
+        const vidBadge = isVid ? `<span class="thumb-video-badge">▶ 영상</span>` : '';
+        return `<div class="thumb-box${checked ? '' : ' unchecked'}"><img src="${u}" alt="" onclick="toggleThumbCheck(${idx})">${vidBadge}<button type="button" class="thumb-check-btn${checked ? ' checked' : ''}" onclick="toggleThumbCheck(${idx})" aria-label="전송 선택">${checked ? '✓' : ''}</button><button type="button" class="thumb-del-btn" onclick="deleteThumb(${idx})" aria-label="삭제">✕</button></div>`;
       }).join('');
       grid.classList.remove('hidden');
     }
@@ -1124,6 +1202,9 @@
         } else if (it && it.dataUrl) {
           recentThumbs.unshift({
             dataUrl: it.dataUrl,
+            blobUrl: it.blobUrl || '',
+            blob: it.blob || null,
+            type: it.type || 'photo',
             fileName: it.fileName || `supercam_${Date.now()}.jpg`,
             checked: it.checked !== false,
             saved: Boolean(it.saved)
@@ -1226,28 +1307,36 @@
       }
       items.forEach((it, idx) => {
         setTimeout(() => {
-          triggerBrowserDownload(it.dataUrl, it.fileName || `supercam_${Date.now()}_${idx + 1}.jpg`);
+          const targetUrl = (it.type === 'video' && it.blobUrl) ? it.blobUrl : it.dataUrl;
+          triggerBrowserDownload(targetUrl, it.fileName || `supercam_${Date.now()}_${idx + 1}.jpg`);
         }, idx * 180);
       });
-      showToast(`✓ ${items.length}장 다운로드 저장`);
+      showToast(`✓ ${items.length}개 파일 다운로드 저장`);
     }
 
     async function shareRecentPhotos() {
       const selected = recentThumbs.filter(it => typeof it === 'string' || it.checked !== false);
       const targetList = selected.length ? selected : recentThumbs;
       if (!targetList.length) {
-        showToast('공유할 사진이 없습니다');
+        showToast('공유할 항목이 없습니다');
         return;
       }
       const items = targetList.map((it, idx) => ({
         dataUrl: typeof it === 'string' ? it : it.dataUrl,
+        blobUrl: typeof it === 'object' ? it.blobUrl : '',
+        blob: typeof it === 'object' ? it.blob : null,
+        type: typeof it === 'object' ? (it.type || 'photo') : 'photo',
         fileName: (typeof it === 'object' && it.fileName) ? it.fileName : `supercam_${Date.now()}_${idx + 1}.jpg`
       }));
       if (navigator.share && navigator.canShare) {
         try {
-          const files = items.map(it => dataUrlToFile(it.dataUrl, it.fileName));
+          const files = items.map(it =>
+            (it.type === 'video' && it.blob)
+              ? new File([it.blob], it.fileName, { type: it.blob.type || 'video/webm' })
+              : dataUrlToFile(it.dataUrl, it.fileName)
+          );
           if (navigator.canShare({ files })) {
-            await navigator.share({ files, title: '수퍼카메라 사진 공유' });
+            await navigator.share({ files, title: '수퍼카메라 공유' });
             return;
           }
         } catch (e) {
@@ -1263,25 +1352,187 @@
       if (el) el.click();
     }
 
+    let camMode = 'photo';
+    let camZoomRatio = 1.0;
+    let camHardwareZoomSupported = false;
+    let camFlashMode = 'auto';
+    let activeMediaRecorder = null;
+    let activeRecChunks = [];
+    let recRafId = 0;
+    let recTimerId = 0;
+    let recStartMs = 0;
+    let recAudioStream = null;
+
     function updateCamModalCount() {
-      const pill = document.getElementById('camCountPill');
-      if (pill) pill.textContent = `${recentThumbs.length}장`;
-      renderCamStrip();
+      renderThumbs();
     }
 
-    function renderCamStrip() {
-      const strip = document.getElementById('camStrip');
-      if (!strip) return;
-      if (!recentThumbs.length) {
-        strip.innerHTML = '';
-        strip.classList.add('hidden');
+    function setCamMode(mode) {
+      if (activeMediaRecorder) return;
+      camMode = mode === 'video' ? 'video' : 'photo';
+      document.getElementById('modePhotoBtn')?.classList.toggle('active', camMode === 'photo');
+      document.getElementById('modeVideoBtn')?.classList.toggle('active', camMode === 'video');
+      const inner = document.getElementById('camShutterInner');
+      if (inner) {
+        inner.className = camMode === 'video' ? 'cam-shutter-inner video-idle' : 'cam-shutter-inner';
+      }
+    }
+
+    async function setCamZoom(ratio) {
+      camZoomRatio = ratio;
+      document.getElementById('zoomWideBtn')?.classList.toggle('active', Math.abs(ratio - 0.6) < 0.05);
+      document.getElementById('zoom1xBtn')?.classList.toggle('active', Math.abs(ratio - 1.0) < 0.05);
+      document.getElementById('zoom2xBtn')?.classList.toggle('active', Math.abs(ratio - 2.0) < 0.05);
+
+      const track = cameraStream?.getVideoTracks?.()[0];
+      const video = document.getElementById('camVideo');
+      if (track && typeof track.getCapabilities === 'function') {
+        try {
+          const caps = track.getCapabilities();
+          if (caps && caps.zoom) {
+            camHardwareZoomSupported = true;
+            const target = Math.max(caps.zoom.min, Math.min(caps.zoom.max, ratio));
+            await track.applyConstraints({ advanced: [{ zoom: target }] });
+            if (video) video.style.transform = 'scale(1)';
+            return;
+          }
+        } catch (e) {}
+      }
+      camHardwareZoomSupported = false;
+      if (video) {
+        const cssScale = ratio > 1.0 ? ratio : 1.0;
+        video.style.transform = `scale(${cssScale})`;
+      }
+    }
+
+    async function cycleFlashMode() {
+      camFlashMode = camFlashMode === 'auto' ? 'on' : (camFlashMode === 'on' ? 'off' : 'auto');
+      const btn = document.getElementById('camFlashBtn');
+      if (btn) {
+        btn.textContent = camFlashMode === 'on' ? '⚡켬' : (camFlashMode === 'off' ? '⚡끔' : '⚡자동');
+      }
+      const track = cameraStream?.getVideoTracks?.()[0];
+      if (track && typeof track.getCapabilities === 'function') {
+        try {
+          const caps = track.getCapabilities();
+          if (caps && caps.torch) {
+            await track.applyConstraints({ advanced: [{ torch: camFlashMode === 'on' }] });
+          }
+        } catch (e) {}
+      }
+    }
+
+    function handleShutterClick() {
+      if (camMode === 'video') {
+        if (activeMediaRecorder) stopVideoRecording();
+        else startVideoRecording();
+      } else {
+        captureFromBuiltInCamera();
+      }
+    }
+
+    function formatRecTime(ms) {
+      const sec = Math.max(0, Math.floor(ms / 1000));
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `● ${m}:${s}`;
+    }
+
+    async function startVideoRecording() {
+      if (window.SuperCamBridge && typeof window.SuperCamBridge.openNativeCamera === 'function') {
+        window.SuperCamBridge.openNativeCamera();
         return;
       }
-      strip.innerHTML = recentThumbs.map((it, idx) => {
-        const u = typeof it === 'string' ? it : it.dataUrl;
-        return `<div class="cam-strip-item"><img src="${u}" alt="" onclick="openTraySheet()"><button type="button" class="cam-strip-del" onclick="deleteThumb(${idx})" aria-label="삭제">✕</button></div>`;
-      }).join('');
-      strip.classList.remove('hidden');
+      const video = document.getElementById('camVideo');
+      if (!video || !video.videoWidth || !video.videoHeight) {
+        openBuiltInCamera();
+        return;
+      }
+      if (typeof MediaRecorder === 'undefined') {
+        showToast('이 브라우저는 동영상 녹화를 지원하지 않습니다');
+        return;
+      }
+      const maxDim = 960;
+      const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
+      const rw = Math.max(2, Math.round(video.videoWidth * scale) & ~1);
+      const rh = Math.max(2, Math.round(video.videoHeight * scale) & ~1);
+      const recCanvas = document.createElement('canvas');
+      recCanvas.width = rw;
+      recCanvas.height = rh;
+      const rCtx = recCanvas.getContext('2d');
+      const meta = {
+        startLoc: (tabletWorkState?.startLocation || '').trim(),
+        roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress
+      };
+      const effectiveZoom = camHardwareZoomSupported ? 1.0 : camZoomRatio;
+
+      let stopped = false;
+      const drawFrame = () => {
+        if (stopped) return;
+        drawZoomedSource(rCtx, video, video.videoWidth, video.videoHeight, rw, rh, effectiveZoom);
+        drawWatermarkOnCtx(rCtx, rw, rh, meta);
+        recRafId = requestAnimationFrame(drawFrame);
+      };
+      drawFrame();
+
+      const canvasStream = recCanvas.captureStream(30);
+      try {
+        recAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        recAudioStream.getAudioTracks().forEach(t => canvasStream.addTrack(t));
+      } catch (e) {}
+
+      const mimeCandidates = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+      const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+      activeRecChunks = [];
+      activeMediaRecorder = mimeType
+        ? new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 2500000 })
+        : new MediaRecorder(canvasStream);
+
+      activeMediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) activeRecChunks.push(ev.data);
+      };
+      activeMediaRecorder.onstop = () => {
+        stopped = true;
+        if (recRafId) cancelAnimationFrame(recRafId);
+        if (recTimerId) clearInterval(recTimerId);
+        if (recAudioStream) {
+          try { recAudioStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+          recAudioStream = null;
+        }
+        document.getElementById('camRecordTimer')?.classList.add('hidden');
+        const inner = document.getElementById('camShutterInner');
+        if (inner) inner.className = camMode === 'video' ? 'cam-shutter-inner video-idle' : 'cam-shutter-inner';
+
+        const outMime = activeMediaRecorder.mimeType || 'video/webm';
+        const ext = outMime.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+        const blob = new Blob(activeRecChunks, { type: outMime });
+        const blobUrl = URL.createObjectURL(blob);
+        const thumbUrl = recCanvas.toDataURL('image/jpeg', 0.65);
+        const fileName = `vid_${Date.now()}.${ext}`;
+        activeMediaRecorder = null;
+        activeRecChunks = [];
+        appendThumbs([{ dataUrl: thumbUrl, blobUrl, blob, type: 'video', fileName, checked: false, saved: false }]);
+        showToast('✓ 워터마크 동영상 촬영 완료 (사진함에서 저장/공유)');
+      };
+
+      activeMediaRecorder.start(250);
+      recStartMs = Date.now();
+      const timerEl = document.getElementById('camRecordTimer');
+      if (timerEl) {
+        timerEl.textContent = '● 00:00';
+        timerEl.classList.remove('hidden');
+      }
+      recTimerId = setInterval(() => {
+        if (timerEl) timerEl.textContent = formatRecTime(Date.now() - recStartMs);
+      }, 400);
+      const inner = document.getElementById('camShutterInner');
+      if (inner) inner.className = 'cam-shutter-inner video-rec';
+    }
+
+    function stopVideoRecording() {
+      if (activeMediaRecorder && activeMediaRecorder.state !== 'inactive') {
+        activeMediaRecorder.stop();
+      }
     }
 
     function openSystemCameraFallback() {
@@ -1378,7 +1629,8 @@
         startLoc: (tabletWorkState?.startLocation || '').trim(),
         roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress
       };
-      const dataUrl = renderWatermarkedSource(video, video.videoWidth, video.videoHeight, meta, 800, 0.65);
+      const effectiveZoom = camHardwareZoomSupported ? 1.0 : camZoomRatio;
+      const dataUrl = renderWatermarkedSource(video, video.videoWidth, video.videoHeight, meta, 800, 0.65, effectiveZoom);
       const fileName = `cam_${Date.now()}_${recentThumbs.length + 1}.jpg`;
       appendThumbs([{ dataUrl, fileName, checked: true, saved: false }]);
       updateCamModalCount();
@@ -1399,7 +1651,7 @@
         showToast('수퍼슬랙 전송을 위해 수퍼링크 아이디와 비밀번호를 입력하세요');
         return;
       }
-      const checkedThumbs = recentThumbs.filter(it => typeof it === 'object' && it.checked !== false && it.dataUrl);
+      const checkedThumbs = recentThumbs.filter(it => typeof it === 'object' && it.checked !== false && it.dataUrl && it.type !== 'video');
       if (checkedThumbs.length > 0) {
         pendingUploadQueue.length = 0;
         checkedThumbs.forEach(it => pendingUploadQueue.push({
@@ -1569,6 +1821,20 @@
           e.returnValue = '';
         }
       });
+
+      window.handleHardwareBack = function() {
+        const sp = document.getElementById('settingsPanel');
+        if (sp && !sp.classList.contains('hidden')) {
+          toggleSettingsPanel(false);
+          return true;
+        }
+        const ts = document.getElementById('traySheet');
+        if (ts && !ts.classList.contains('hidden')) {
+          closeTraySheet();
+          return true;
+        }
+        return false;
+      };
 
       setInterval(() => {
         if (!document.hidden && !isFlushingQueue && pendingUploadQueue.length === 0 && getSyncKey()) {
