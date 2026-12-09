@@ -801,7 +801,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.5</span>
+          <span class="label" style="color:var(--sky);">v2.6</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -930,7 +930,7 @@
     let cachedWmLogoImg = null;
     let cachedWmLogoSrc = '';
     const WORK_SYNC_MAX_PHOTOS = 6;
-    const WORK_SYNC_PHOTO_CHAR_BUDGET = 260000;
+    const WORK_SYNC_PHOTO_CHAR_BUDGET = 3500000;
 
     let tabletWorkState = null;
     let gpsRoadAddress = '';
@@ -2020,7 +2020,7 @@
         showToast('이 브라우저는 동영상 녹화를 지원하지 않습니다');
         return;
       }
-      const maxDim = 960;
+      const maxDim = 1920;
       const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
       const rw = Math.max(2, Math.round(video.videoWidth * scale) & ~1);
       const rh = Math.max(2, Math.round(video.videoHeight * scale) & ~1);
@@ -2053,7 +2053,7 @@
       const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
       activeRecChunks = [];
       activeMediaRecorder = mimeType
-        ? new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 2500000 })
+        ? new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 5000000 })
         : new MediaRecorder(canvasStream);
 
       activeMediaRecorder.ondataavailable = (ev) => {
@@ -2297,7 +2297,7 @@
           for (let i = 0; i < rawBatch.length; i++) {
             const it = rawBatch[i];
             if (!it || !it.dataUrl) continue;
-            const liteUrl = await downscaleDataUrlForSync(it.dataUrl, 800, 0.65);
+            const liteUrl = await downscaleDataUrlForSync(it.dataUrl, 1600, 0.85);
             batchToSend.push({ ...it, dataUrl: liteUrl });
           }
 
