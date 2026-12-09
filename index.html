@@ -801,7 +801,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.4</span>
+          <span class="label" style="color:var(--sky);">v2.5</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1411,7 +1411,7 @@
       return canvas.toDataURL('image/jpeg', quality);
     }
 
-    async function renderWatermarkedUrl(url, meta, maxSide = 800, quality = 0.65) {
+    async function renderWatermarkedUrl(url, meta, maxSide = 2048, quality = 0.90) {
       const img = await new Promise((resolve, reject) => {
         const im = new Image();
         im.onload = () => resolve(im);
@@ -1419,6 +1419,29 @@
         im.src = url;
       });
       return renderWatermarkedSource(img, img.naturalWidth || img.width, img.naturalHeight || img.height, meta, maxSide, quality);
+    }
+
+    async function downscaleDataUrlForSync(dataUrl, maxDim = 800, quality = 0.65) {
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const im = new Image();
+          im.onload = () => resolve(im);
+          im.onerror = (e) => reject(e);
+          im.src = dataUrl;
+        });
+        const natW = img.naturalWidth || img.width;
+        const natH = img.naturalHeight || img.height;
+        const scale = Math.min(1, maxDim / Math.max(natW, natH));
+        const w = Math.max(1, Math.round(natW * scale));
+        const h = Math.max(1, Math.round(natH * scale));
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        return c.toDataURL('image/jpeg', quality);
+      } catch (e) {
+        return dataUrl;
+      }
     }
 
     const GALLERY_DB_NAME = 'SuperCameraGalleryDB';
@@ -2094,7 +2117,7 @@
       const added = [];
       for (let i = 0; i < rawUrls.length; i++) {
         try {
-          const dataUrl = await renderWatermarkedUrl(rawUrls[i], meta, 800, 0.65);
+          const dataUrl = await renderWatermarkedUrl(rawUrls[i], meta, 2048, 0.90);
           const fileName = `cam_${Date.now()}_${i + 1}.jpg`;
           added.push({ dataUrl, fileName, checked: true, saved: false });
         } catch (e) {}
@@ -2137,8 +2160,8 @@
             video: {
               facingMode: { ideal: 'environment' },
               aspectRatio: { ideal: 4 / 3 },
-              width: { ideal: 1920 },
-              height: { ideal: 1440 }
+              width: { ideal: 2560 },
+              height: { ideal: 1920 }
             },
             audio: false
           });
@@ -2175,7 +2198,7 @@
         roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress
       };
       const effectiveZoom = camHardwareZoomSupported ? 1.0 : camZoomRatio;
-      const dataUrl = renderWatermarkedSource(video, video.videoWidth, video.videoHeight, meta, 800, 0.65, effectiveZoom);
+      const dataUrl = renderWatermarkedSource(video, video.videoWidth, video.videoHeight, meta, 2048, 0.90, effectiveZoom);
       const fileName = `cam_${Date.now()}_${recentThumbs.length + 1}.jpg`;
       appendThumbs([{ dataUrl, fileName, checked: true, saved: false }]);
       updateCamModalCount();
@@ -2233,7 +2256,7 @@
       try {
         const renderedItems = [];
         for (let i = 0; i < files.length; i++) {
-          const dataUrl = await renderWatermarkedDataUrl(files[i], meta, 800, 0.65);
+          const dataUrl = await renderWatermarkedDataUrl(files[i], meta, 2048, 0.90);
           const fileName = `cam_${Date.now()}_${i + 1}.jpg`;
           renderedItems.push({ dataUrl, fileName, checked: true });
           if (isAutoSaveEnabled()) {
@@ -2268,8 +2291,15 @@
 
       try {
         while (pendingUploadQueue.length > 0) {
-          const batchToSend = pendingUploadQueue.splice(0, pendingUploadQueue.length);
+          const rawBatch = pendingUploadQueue.splice(0, pendingUploadQueue.length);
           setSyncPill('busy', '동기화 중...');
+          const batchToSend = [];
+          for (let i = 0; i < rawBatch.length; i++) {
+            const it = rawBatch[i];
+            if (!it || !it.dataUrl) continue;
+            const liteUrl = await downscaleDataUrlForSync(it.dataUrl, 800, 0.65);
+            batchToSend.push({ ...it, dataUrl: liteUrl });
+          }
 
           const pulledWork = await pullSettingsJson(`WORK_${key}`);
           const latestWork = (pulledWork && typeof pulledWork === 'object' && !pulledWork.error) ? pulledWork : (tabletWorkState || {});
