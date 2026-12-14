@@ -801,7 +801,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.6</span>
+          <span class="label" style="color:var(--sky);">v2.7</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -2292,14 +2292,43 @@
       try {
         while (pendingUploadQueue.length > 0) {
           const rawBatch = pendingUploadQueue.splice(0, pendingUploadQueue.length);
-          setSyncPill('busy', '동기화 중...');
-          const batchToSend = [];
-          for (let i = 0; i < rawBatch.length; i++) {
-            const it = rawBatch[i];
-            if (!it || !it.dataUrl) continue;
-            const liteUrl = await downscaleDataUrlForSync(it.dataUrl, 1600, 0.85);
-            batchToSend.push({ ...it, dataUrl: liteUrl });
-          }
+          setSyncPill('busy', '고화질 동기화 중...');
+          const newBatchId = `pb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+          const batchToSend = await Promise.all(rawBatch.map(async (it, i) => {
+            if (!it || !it.dataUrl) return null;
+            const fileName = it.displayName || `sync_${Date.now()}_${i + 1}.jpg`;
+            try {
+              const hiUrl = await downscaleDataUrlForSync(it.dataUrl, 1920, 0.92);
+              const b64 = (hiUrl || '').split(',')[1] || '';
+              if (b64) {
+                const upRes = await fetch(CLOUD_SYNC_URL, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                  body: JSON.stringify({
+                    action: 'uploadWorkSyncPhoto',
+                    syncKey: `WORKIMG_${key}`,
+                    batchId: newBatchId,
+                    index: i,
+                    fileName,
+                    mimeType: 'image/jpeg',
+                    base64: b64
+                  })
+                }).then(r => r.json()).catch(() => null);
+                if (upRes && upRes.ok && upRes.fileId) {
+                  return {
+                    target: it.target || 'main',
+                    driveFileId: String(upRes.fileId),
+                    isSummaryShot: Boolean(it.isSummaryShot),
+                    displayName: fileName
+                  };
+                }
+              }
+            } catch (e) {}
+            const liteUrl = await downscaleDataUrlForSync(it.dataUrl, 800, 0.65);
+            return { ...it, dataUrl: liteUrl, displayName: fileName };
+          }));
+          const validBatch = batchToSend.filter(Boolean);
 
           const pulledWork = await pullSettingsJson(`WORK_${key}`);
           const latestWork = (pulledWork && typeof pulledWork === 'object' && !pulledWork.error) ? pulledWork : (tabletWorkState || {});
@@ -2313,14 +2342,13 @@
             } catch (e) {}
           }
 
-          let mergedItems = [...existingItems, ...batchToSend].slice(-WORK_SYNC_MAX_PHOTOS);
+          let mergedItems = [...existingItems, ...validBatch].slice(-WORK_SYNC_MAX_PHOTOS);
           while (mergedItems.length > 1) {
             const totalChars = mergedItems.reduce((s, it) => s + ((it?.dataUrl || '').length + 160), 0);
-            if (totalChars <= WORK_SYNC_PHOTO_CHAR_BUDGET) break;
+            if (totalChars <= 148000) break;
             mergedItems.shift();
           }
 
-          const newBatchId = `pb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
           const nowMs = Date.now();
           const devId = getDeviceId();
           const kstDate = new Date(nowMs + 9 * 3600 * 1000).toISOString().slice(0, 10);
