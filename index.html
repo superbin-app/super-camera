@@ -784,7 +784,10 @@
     <div class="sheet-panel">
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">촬영된 사진 (전송할 사진 선택)</span>
-        <button type="button" class="btn-icon" onclick="closeTraySheet()">✕</button>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button type="button" class="btn-icon" onclick="toggleAllThumbsCheck()" style="font-size:11.5px; padding:5px 9px;">전체 선택</button>
+          <button type="button" class="btn-icon" onclick="closeTraySheet()">✕</button>
+        </div>
       </div>
       <div class="thumbs hidden" id="thumbsGrid"></div>
       <div id="trayEmptyMsg" style="text-align:center; padding:24px 0; color:var(--muted); font-size:13px;">촬영된 사진이 없습니다</div>
@@ -801,7 +804,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.7</span>
+          <span class="label" style="color:var(--sky);">v2.8</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -2213,6 +2216,17 @@
       }
     }
 
+    function toggleAllThumbsCheck() {
+      const photoItems = recentThumbs.filter(it => typeof it === 'object' && it.dataUrl && it.type !== 'video');
+      if (!photoItems.length) {
+        showToast('선택할 사진이 없습니다');
+        return;
+      }
+      const allChecked = photoItems.every(it => it.checked !== false);
+      photoItems.forEach(it => { it.checked = !allChecked; });
+      renderThumbs();
+    }
+
     async function forceSyncNow() {
       if (!getSyncKey()) {
         toggleSettingsPanel(true);
@@ -2229,18 +2243,19 @@
           displayName: it.fileName || `supercam_${Date.now()}.jpg`
         }));
         closeTraySheet();
+        showToast(`📤 ${checkedThumbs.length}장 수퍼슬랙으로 전송 중...`);
         await flushUploadQueue();
+        checkedThumbs.forEach(it => { it.checked = false; });
+        renderThumbs();
         return;
       }
       if (pendingUploadQueue.length > 0) {
         closeTraySheet();
+        showToast(`📤 ${pendingUploadQueue.length}장 수퍼슬랙으로 전송 중...`);
         await flushUploadQueue();
         return;
       }
-      setSyncPill('busy', '즉시 동기화...');
-      await pullTabletWorkState();
-      const cnt = Number(tabletWorkState?.photoCount || 0);
-      showToast(`✓ 수퍼슬랙 동기화 완료 (${cnt}장)`);
+      showToast('전송할 사진의 체크(✓)를 먼저 선택하세요');
     }
 
     async function handleFilesSelected(inputEl) {
@@ -2369,17 +2384,19 @@
             updatedAt: nowMs,
             sourceDeviceId: devId,
             photoBatchId: newBatchId,
-            photoCount: mergedItems.length
+            photoCount: mergedItems.length,
+            totalMediaCount: mergedItems.length,
+            skippedVideoCount: 0
           };
           await pushSettingsJson(`WORK_${key}`, nextWork);
           tabletWorkState = nextWork;
           refreshLocPreview();
           setSyncPill('ok', `✓ 동기화 · ${mergedItems.length}장`);
-          showToast(`✓ 태블릿 수퍼슬랙 동기화 (${mergedItems.length}장)`);
+          showToast(`✓ 태블릿 수퍼슬랙 전송 완료 (${mergedItems.length}장)`);
         }
       } catch (e) {
         setSyncPill('err', '동기화 실패');
-        showToast('동기화 실패: 네트워크 확인');
+        showToast('전송 실패: ' + (e?.message || '네트워크 확인'));
       } finally {
         isFlushingQueue = false;
         if (pendingUploadQueue.length > 0) flushUploadQueue();
