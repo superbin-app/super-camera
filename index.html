@@ -732,6 +732,84 @@
       z-index: 3;
       background: linear-gradient(0deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0) 100%);
     }
+    .tray-single-stage {
+      position: relative;
+      width: 100%;
+      height: 46dvh;
+      min-height: 240px;
+      background: #020617;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tray-single-stage img,
+    .tray-single-stage video {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .tray-nav-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 34px;
+      height: 44px;
+      border-radius: 8px;
+      border: none;
+      background: rgba(15, 23, 42, 0.72);
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      z-index: 2;
+    }
+    .tray-filmstrip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 4px 2px;
+    }
+    .tray-film-item {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      flex: 0 0 auto;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid var(--border);
+      background: #0B1120;
+      cursor: pointer;
+    }
+    .tray-film-item.active {
+      border-color: var(--green);
+      box-shadow: 0 0 0 1px var(--green);
+    }
+    .tray-film-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .tray-film-dot {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 15px;
+      height: 15px;
+      border-radius: 4px;
+      background: var(--green);
+      color: #06281E;
+      font-size: 10px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
   </style>
 </head>
 <body>
@@ -783,11 +861,24 @@
   <div class="sheet-overlay hidden" id="traySheet" onclick="if(event.target===this)closeTraySheet()">
     <div class="sheet-panel">
       <div class="row-between">
-        <span style="font-size:15px; font-weight:800;">촬영된 사진 (전송할 사진 선택)</span>
-        <div style="display:flex; align-items:center; gap:6px;">
+        <span style="font-size:15px; font-weight:800;" id="trayTitle">사진첩</span>
+        <div style="display:flex; align-items:center; gap:5px;">
+          <button type="button" class="btn-icon" id="trayViewModeBtn" onclick="toggleGalleryViewMode()" style="font-size:11.5px; padding:5px 9px;">⊞ 바둑판</button>
           <button type="button" class="btn-icon" onclick="toggleAllThumbsCheck()" style="font-size:11.5px; padding:5px 9px;">전체 선택</button>
           <button type="button" class="btn-icon" onclick="closeTraySheet()">✕</button>
         </div>
+      </div>
+      <div id="traySingleWrap" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+        <div class="tray-single-stage" id="traySingleStage">
+          <img id="traySingleImg" src="" alt="" class="hidden" onclick="openLightbox(trayActiveIdx)">
+          <video id="traySingleVid" controls playsinline class="hidden"></video>
+          <button type="button" class="thumb-check-btn" id="traySingleCheckBtn" onclick="toggleThumbCheck(trayActiveIdx)" aria-label="전송 선택" style="top:8px; left:8px; width:28px; height:28px; z-index:2;"></button>
+          <button type="button" class="thumb-del-btn" onclick="deleteThumb(trayActiveIdx)" aria-label="삭제" style="top:8px; right:8px; width:28px; height:28px; z-index:2;">✕</button>
+          <button type="button" class="tray-nav-btn" onclick="stepTraySingle(-1)" style="left:6px;">◀</button>
+          <button type="button" class="tray-nav-btn" onclick="stepTraySingle(1)" style="right:6px;">▶</button>
+          <span class="pill" id="traySingleCounter" style="position:absolute; bottom:8px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.82); z-index:2;">1 / 1</span>
+        </div>
+        <div class="tray-filmstrip" id="trayFilmstrip"></div>
       </div>
       <div class="thumbs hidden" id="thumbsGrid"></div>
       <div id="trayEmptyMsg" style="text-align:center; padding:24px 0; color:var(--muted); font-size:13px;">촬영된 사진이 없습니다</div>
@@ -804,7 +895,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.8</span>
+          <span class="label" style="color:var(--sky);">v2.9</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1525,13 +1616,40 @@
       } catch (e) {}
     }
 
+    const GALLERY_VIEW_MODE_STORAGE = 'sb_cam_gallery_view_mode';
+    let galleryViewMode = safeGetStorage(GALLERY_VIEW_MODE_STORAGE) || 'single';
+    let trayActiveIdx = 0;
+
+    function toggleGalleryViewMode() {
+      galleryViewMode = galleryViewMode === 'single' ? 'grid' : 'single';
+      safeSetStorage(GALLERY_VIEW_MODE_STORAGE, galleryViewMode);
+      renderThumbs();
+    }
+
+    function selectTraySingle(idx) {
+      if (idx < 0 || idx >= recentThumbs.length) return;
+      trayActiveIdx = idx;
+      renderThumbs();
+    }
+
+    function stepTraySingle(delta) {
+      if (!recentThumbs.length) return;
+      trayActiveIdx = (trayActiveIdx + delta + recentThumbs.length) % recentThumbs.length;
+      renderThumbs();
+    }
+
     function renderThumbs() {
       const grid = document.getElementById('thumbsGrid');
+      const singleWrap = document.getElementById('traySingleWrap');
+      const modeBtn = document.getElementById('trayViewModeBtn');
+      const titleEl = document.getElementById('trayTitle');
       const emptyMsg = document.getElementById('trayEmptyMsg');
       const trayBtn = document.getElementById('camTrayBtn');
       const trayBadge = document.getElementById('camTrayBadge');
       const countPill = document.getElementById('camCountPill');
       if (countPill) countPill.textContent = `${recentThumbs.length}장`;
+      if (titleEl) titleEl.textContent = `사진첩 (${recentThumbs.length}장)`;
+      if (modeBtn) modeBtn.textContent = galleryViewMode === 'single' ? '⊞ 바둑판' : '▢ 한장';
 
       if (trayBtn) {
         if (recentThumbs.length > 0) {
@@ -1545,14 +1663,50 @@
         trayBadge.textContent = String(recentThumbs.length);
         trayBadge.classList.toggle('hidden', recentThumbs.length === 0);
       }
-      if (!grid) return;
       if (!recentThumbs.length) {
-        grid.innerHTML = '';
-        grid.classList.add('hidden');
+        if (grid) { grid.innerHTML = ''; grid.classList.add('hidden'); }
+        if (singleWrap) singleWrap.classList.add('hidden');
         if (emptyMsg) emptyMsg.classList.remove('hidden');
         return;
       }
       if (emptyMsg) emptyMsg.classList.add('hidden');
+      if (trayActiveIdx >= recentThumbs.length) trayActiveIdx = recentThumbs.length - 1;
+      if (trayActiveIdx < 0) trayActiveIdx = 0;
+
+      if (galleryViewMode === 'single') {
+        if (grid) grid.classList.add('hidden');
+        if (singleWrap) singleWrap.classList.remove('hidden');
+        const cur = recentThumbs[trayActiveIdx];
+        const sImg = document.getElementById('traySingleImg');
+        const sVid = document.getElementById('traySingleVid');
+        const sCheck = document.getElementById('traySingleCheckBtn');
+        const sCounter = document.getElementById('traySingleCounter');
+        const film = document.getElementById('trayFilmstrip');
+        if (sCounter) sCounter.textContent = `${trayActiveIdx + 1} / ${recentThumbs.length} (사진 탭 시 확대)`;
+        if (sCheck) {
+          const isChk = Boolean(cur.checked);
+          sCheck.className = `thumb-check-btn${isChk ? ' checked' : ''}`;
+          sCheck.textContent = isChk ? '✓' : '';
+        }
+        if (cur.type === 'video' && cur.blobUrl) {
+          if (sImg) sImg.classList.add('hidden');
+          if (sVid) { sVid.src = cur.blobUrl; sVid.classList.remove('hidden'); }
+        } else {
+          if (sVid) { sVid.pause(); sVid.src = ''; sVid.classList.add('hidden'); }
+          if (sImg) { sImg.src = cur.dataUrl; sImg.classList.remove('hidden'); }
+        }
+        if (film) {
+          film.innerHTML = recentThumbs.map((it, idx) => {
+            const u = typeof it === 'string' ? it : it.dataUrl;
+            const chk = Boolean(it.checked);
+            return `<div class="tray-film-item${idx === trayActiveIdx ? ' active' : ''}" onclick="selectTraySingle(${idx})"><img src="${u}" alt="">${chk ? '<span class="tray-film-dot">✓</span>' : ''}</div>`;
+          }).join('');
+        }
+        return;
+      }
+
+      if (singleWrap) singleWrap.classList.add('hidden');
+      if (!grid) return;
       grid.innerHTML = recentThumbs.map((item, idx) => {
         const u = typeof item === 'string' ? item : item.dataUrl;
         const checked = typeof item === 'string' ? false : Boolean(item.checked);
