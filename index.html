@@ -953,7 +953,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.11</span>
+          <span class="label" style="color:var(--sky);">v2.12</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1061,6 +1061,17 @@
     </div>
   </div>
 
+  <div class="cam-start-overlay hidden" id="exitConfirmModal" style="z-index:300;">
+    <div class="cam-start-card">
+      <div style="font-size:28px; line-height:1;">⚠️</div>
+      <div style="font-size:16px; font-weight:800; color:#FFFFFF;" id="exitConfirmTitle">수퍼카메라를 종료할까요?</div>
+      <div style="font-size:12.5px; color:var(--muted); line-height:1.45;" id="exitConfirmDesc">종료하려면 아래 종료 버튼을 눌러 주세요.</div>
+      <button type="button" class="cam-start-btn hidden" id="exitSaveQuitBtn" onclick="confirmExitSaveAndQuit()">💾 저장 후 종료</button>
+      <button type="button" class="cam-start-btn" id="exitForceQuitBtn" onclick="confirmExitQuit()" style="background:#EF4444; color:#FFFFFF;">종료</button>
+      <button type="button" class="cam-start-cancel" onclick="closeExitConfirmModal()">취소 (계속 촬영)</button>
+    </div>
+  </div>
+
   <div class="toast" id="toastEl"></div>
 
   <script>
@@ -1145,6 +1156,7 @@
       if (!panel.classList.contains('hidden')) {
         syncWmSettingsToInputs();
         renderWmPreview();
+        if (typeof pushBackGuard === 'function') pushBackGuard('settings');
       }
     }
 
@@ -1838,6 +1850,7 @@
         if (hint) hint.textContent = '더블탭 · 핀치 확대';
       }
       document.getElementById('lightboxModal')?.classList.remove('hidden');
+      if (typeof pushBackGuard === 'function') pushBackGuard('lightbox');
     }
 
     function closeLightbox() {
@@ -1992,6 +2005,7 @@
     function openTraySheet() {
       renderThumbs();
       document.getElementById('traySheet')?.classList.remove('hidden');
+      if (typeof pushBackGuard === 'function') pushBackGuard('tray');
     }
 
     function closeTraySheet() {
@@ -2683,7 +2697,55 @@
         }
       });
 
+      let allowWebLeave = false;
+      function pushBackGuard(tag) {
+        if (window.SuperCamBridge && typeof window.SuperCamBridge.openNativeCamera === 'function') return;
+        try { history.pushState({ supercam: tag || 'guard', ts: Date.now() }, ''); } catch (e) {}
+      }
+      window.pushBackGuard = pushBackGuard;
+
+      window.openExitConfirmModal = function() {
+        const unsaved = getUnsavedThumbs();
+        const titleEl = document.getElementById('exitConfirmTitle');
+        const descEl = document.getElementById('exitConfirmDesc');
+        const saveBtn = document.getElementById('exitSaveQuitBtn');
+        const quitBtn = document.getElementById('exitForceQuitBtn');
+        if (unsaved.length > 0) {
+          if (titleEl) titleEl.textContent = `저장하지 않은 사진 ${unsaved.length}장이 있습니다`;
+          if (descEl) descEl.textContent = '저장하지 않고 나가면 사진이 기기에 저장되지 않습니다.';
+          if (saveBtn) saveBtn.classList.remove('hidden');
+          if (quitBtn) quitBtn.textContent = '저장 안 하고 종료';
+        } else {
+          if (titleEl) titleEl.textContent = '수퍼카메라를 종료할까요?';
+          if (descEl) descEl.textContent = '실수로 뒤로가기를 누른 경우 취소를 눌러 계속 촬영하세요.';
+          if (saveBtn) saveBtn.classList.add('hidden');
+          if (quitBtn) quitBtn.textContent = '종료';
+        }
+        document.getElementById('exitConfirmModal')?.classList.remove('hidden');
+      };
+
+      window.closeExitConfirmModal = function() {
+        document.getElementById('exitConfirmModal')?.classList.add('hidden');
+        pushBackGuard('root');
+      };
+
+      window.confirmExitQuit = function() {
+        document.getElementById('exitConfirmModal')?.classList.add('hidden');
+        allowWebLeave = true;
+        try { history.back(); } catch (e) {}
+      };
+
+      window.confirmExitSaveAndQuit = async function() {
+        try { await window.saveAllUnsavedPhotos(); } catch (e) {}
+        window.confirmExitQuit();
+      };
+
       window.handleHardwareBack = function() {
+        const em = document.getElementById('exitConfirmModal');
+        if (em && !em.classList.contains('hidden')) {
+          window.closeExitConfirmModal();
+          return true;
+        }
         const lb = document.getElementById('lightboxModal');
         if (lb && !lb.classList.contains('hidden')) {
           closeLightbox();
@@ -2703,37 +2765,24 @@
       };
 
       if (!(window.SuperCamBridge && typeof window.SuperCamBridge.openNativeCamera === 'function')) {
-        try {
-          history.pushState({ supercam: 'guard' }, '');
-          let lastBackPressAt = 0;
-          let allowLeave = false;
-          window.addEventListener('popstate', () => {
-            if (allowLeave) return;
-            if (window.handleHardwareBack && window.handleHardwareBack()) {
-              history.pushState({ supercam: 'guard' }, '');
-              return;
-            }
-            if (getUnsavedThumbs().length > 0) {
-              const ok = window.confirm('저장하지 않은 사진이 있습니다. 저장하지 않고 종료할까요?');
-              if (ok) {
-                allowLeave = true;
-                history.back();
-                return;
-              }
-              history.pushState({ supercam: 'guard' }, '');
-              return;
-            }
-            const now = Date.now();
-            if (now - lastBackPressAt < 2000) {
-              allowLeave = true;
-              history.back();
-              return;
-            }
-            lastBackPressAt = now;
-            showToast('한 번 더 뒤로가기를 누르면 종료됩니다');
-            history.pushState({ supercam: 'guard' }, '');
-          });
-        } catch (e) {}
+        let rootGuardArmed = false;
+        const armRootGuardOnce = () => {
+          if (rootGuardArmed) return;
+          rootGuardArmed = true;
+          pushBackGuard('root');
+        };
+        document.addEventListener('pointerdown', armRootGuardOnce, { once: true, capture: true });
+        document.addEventListener('click', armRootGuardOnce, { once: true, capture: true });
+        pushBackGuard('init');
+        window.addEventListener('popstate', () => {
+          if (allowWebLeave) return;
+          if (window.handleHardwareBack && window.handleHardwareBack()) {
+            pushBackGuard('step');
+            return;
+          }
+          window.openExitConfirmModal();
+          pushBackGuard('exit');
+        });
       }
 
       setInterval(() => {
