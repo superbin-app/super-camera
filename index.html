@@ -810,6 +810,55 @@
       align-items: center;
       justify-content: center;
     }
+    .tray-fullscreen-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+    }
+    .tray-fullscreen-panel {
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: calc(env(safe-area-inset-top, 10px) + 8px) 10px calc(env(safe-area-inset-bottom, 12px) + 10px);
+      gap: 8px;
+      overflow: hidden;
+    }
+    .tray-body-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .tray-single-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tray-single-stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      background: #020617;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .thumbs.grid-1 { grid-template-columns: 1fr; gap: 10px; }
+    .thumbs.grid-1 .thumb-box { aspect-ratio: 4 / 3; }
+    .thumbs.grid-2 { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .thumbs.grid-3 { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .thumbs.grid-4 { grid-template-columns: repeat(4, 1fr); gap: 4px; }
   </style>
 </head>
 <body>
@@ -858,33 +907,42 @@
     </div>
   </div>
 
-  <div class="sheet-overlay hidden" id="traySheet" onclick="if(event.target===this)closeTraySheet()">
-    <div class="sheet-panel">
-      <div class="row-between">
+  <div class="tray-fullscreen-overlay hidden" id="traySheet">
+    <div class="tray-fullscreen-panel">
+      <div class="row-between" style="flex-shrink:0;">
         <span style="font-size:15px; font-weight:800;" id="trayTitle">사진첩</span>
         <div style="display:flex; align-items:center; gap:5px;">
-          <button type="button" class="btn-icon" id="trayViewModeBtn" onclick="toggleGalleryViewMode()" style="font-size:11.5px; padding:5px 9px;">⊞ 바둑판</button>
+          <select id="trayViewModeSelect" class="btn-icon" onchange="setGalleryViewMode(this.value)" style="font-size:11.5px; padding:5px 7px;">
+            <option value="single">한장 크게</option>
+            <option value="grid1">아주큰 바둑 (1열)</option>
+            <option value="grid2">큰 바둑 (2열)</option>
+            <option value="grid3">보통 바둑 (3열)</option>
+            <option value="grid4">작은 바둑 (4열)</option>
+          </select>
           <button type="button" class="btn-icon" onclick="toggleAllThumbsCheck()" style="font-size:11.5px; padding:5px 9px;">전체 선택</button>
           <button type="button" class="btn-icon" onclick="closeTraySheet()">✕</button>
         </div>
       </div>
-      <div id="traySingleWrap" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
-        <div class="tray-single-stage" id="traySingleStage">
-          <img id="traySingleImg" src="" alt="" class="hidden" onclick="openLightbox(trayActiveIdx)">
-          <video id="traySingleVid" controls playsinline class="hidden"></video>
-          <button type="button" class="thumb-check-btn" id="traySingleCheckBtn" onclick="toggleThumbCheck(trayActiveIdx)" aria-label="전송 선택" style="top:8px; left:8px; width:28px; height:28px; z-index:2;"></button>
-          <button type="button" class="thumb-del-btn" onclick="deleteThumb(trayActiveIdx)" aria-label="삭제" style="top:8px; right:8px; width:28px; height:28px; z-index:2;">✕</button>
-          <button type="button" class="tray-nav-btn" onclick="stepTraySingle(-1)" style="left:6px;">◀</button>
-          <button type="button" class="tray-nav-btn" onclick="stepTraySingle(1)" style="right:6px;">▶</button>
-          <span class="pill" id="traySingleCounter" style="position:absolute; bottom:8px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.82); z-index:2;">1 / 1</span>
+      <div class="tray-body-scroll">
+        <div id="traySingleWrap" class="tray-single-wrap hidden">
+          <div class="tray-single-stage" id="traySingleStage">
+            <img id="traySingleImg" src="" alt="" class="hidden" onclick="openLightbox(trayActiveIdx)">
+            <video id="traySingleVid" controls playsinline class="hidden"></video>
+            <button type="button" class="thumb-check-btn" id="traySingleCheckBtn" onclick="toggleThumbCheck(trayActiveIdx)" aria-label="전송 선택" style="top:8px; left:8px; width:30px; height:30px; z-index:2;"></button>
+            <button type="button" class="thumb-del-btn" onclick="deleteThumb(trayActiveIdx)" aria-label="삭제" style="top:8px; right:8px; width:30px; height:30px; z-index:2;">✕</button>
+            <button type="button" class="tray-nav-btn" onclick="stepTraySingle(-1)" style="left:6px;">◀</button>
+            <button type="button" class="tray-nav-btn" onclick="stepTraySingle(1)" style="right:6px;">▶</button>
+            <span class="pill" id="traySingleCounter" style="position:absolute; bottom:8px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.82); z-index:2;">1 / 1</span>
+          </div>
+          <div class="tray-filmstrip" id="trayFilmstrip" style="flex-shrink:0;"></div>
         </div>
-        <div class="tray-filmstrip" id="trayFilmstrip"></div>
+        <div class="thumbs hidden" id="thumbsGrid"></div>
+        <div id="trayEmptyMsg" style="text-align:center; padding:40px 0; color:var(--muted); font-size:13px;">촬영된 사진이 없습니다</div>
       </div>
-      <div class="thumbs hidden" id="thumbsGrid"></div>
-      <div id="trayEmptyMsg" style="text-align:center; padding:24px 0; color:var(--muted); font-size:13px;">촬영된 사진이 없습니다</div>
-      <div class="row-between" style="gap:8px;">
-        <button type="button" class="btn-bottom-album" style="flex:1;" onclick="openGalleryPicker()">앨범</button>
-        <button type="button" class="btn-bottom-share" style="flex:1;" onclick="shareRecentPhotos()">공유</button>
+      <div class="row-between" style="gap:6px; flex-shrink:0;">
+        <button type="button" class="btn-bottom-album" style="flex:0.8;" onclick="saveTrayUnsavedNow()">저장</button>
+        <button type="button" class="btn-bottom-album" style="flex:0.8;" onclick="openGalleryPicker()">앨범</button>
+        <button type="button" class="btn-bottom-share" style="flex:0.8;" onclick="shareRecentPhotos()">공유</button>
         <button type="button" class="bottom-main-btn" style="flex:1.4;" onclick="forceSyncNow()">선택 전송</button>
       </div>
     </div>
@@ -895,7 +953,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.9</span>
+          <span class="label" style="color:var(--sky);">v2.10</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1618,10 +1676,13 @@
 
     const GALLERY_VIEW_MODE_STORAGE = 'sb_cam_gallery_view_mode';
     let galleryViewMode = safeGetStorage(GALLERY_VIEW_MODE_STORAGE) || 'single';
+    if (!['single', 'grid1', 'grid2', 'grid3', 'grid4'].includes(galleryViewMode)) {
+      galleryViewMode = galleryViewMode === 'grid' ? 'grid3' : 'single';
+    }
     let trayActiveIdx = 0;
 
-    function toggleGalleryViewMode() {
-      galleryViewMode = galleryViewMode === 'single' ? 'grid' : 'single';
+    function setGalleryViewMode(mode) {
+      galleryViewMode = ['single', 'grid1', 'grid2', 'grid3', 'grid4'].includes(mode) ? mode : 'single';
       safeSetStorage(GALLERY_VIEW_MODE_STORAGE, galleryViewMode);
       renderThumbs();
     }
@@ -1641,7 +1702,7 @@
     function renderThumbs() {
       const grid = document.getElementById('thumbsGrid');
       const singleWrap = document.getElementById('traySingleWrap');
-      const modeBtn = document.getElementById('trayViewModeBtn');
+      const modeSel = document.getElementById('trayViewModeSelect');
       const titleEl = document.getElementById('trayTitle');
       const emptyMsg = document.getElementById('trayEmptyMsg');
       const trayBtn = document.getElementById('camTrayBtn');
@@ -1649,7 +1710,7 @@
       const countPill = document.getElementById('camCountPill');
       if (countPill) countPill.textContent = `${recentThumbs.length}장`;
       if (titleEl) titleEl.textContent = `사진첩 (${recentThumbs.length}장)`;
-      if (modeBtn) modeBtn.textContent = galleryViewMode === 'single' ? '⊞ 바둑판' : '▢ 한장';
+      if (modeSel) modeSel.value = galleryViewMode;
 
       if (trayBtn) {
         if (recentThumbs.length > 0) {
@@ -1707,6 +1768,10 @@
 
       if (singleWrap) singleWrap.classList.add('hidden');
       if (!grid) return;
+      const colCls = galleryViewMode === 'grid1' ? 'grid-1'
+        : (galleryViewMode === 'grid2' ? 'grid-2'
+        : (galleryViewMode === 'grid4' ? 'grid-4' : 'grid-3'));
+      grid.className = `thumbs ${colCls}`;
       grid.innerHTML = recentThumbs.map((item, idx) => {
         const u = typeof item === 'string' ? item : item.dataUrl;
         const checked = typeof item === 'string' ? false : Boolean(item.checked);
@@ -1893,18 +1958,21 @@
       return true;
     };
 
-    async function openTraySheet() {
-      const unsaved = getUnsavedThumbs();
-      if (unsaved.length > 0) {
-        const ok = window.confirm(`촬영한 항목 ${unsaved.length}개를 저장하시겠습니까?\n(확인 시 저장 후 갤러리가 열립니다)`);
-        if (ok) {
-          await savePhotosBatch(unsaved);
-          unsaved.forEach(it => {
-            it.saved = true;
-            saveGalleryItemToDb(it);
-          });
-        }
+    async function saveTrayUnsavedNow() {
+      const checked = recentThumbs.filter(it => typeof it === 'object' && it.checked !== false && it.dataUrl);
+      const targets = checked.length > 0 ? checked : getUnsavedThumbs();
+      if (!targets.length) {
+        showToast('저장할 사진이 없습니다');
+        return;
       }
+      await savePhotosBatch(targets);
+      targets.forEach(it => {
+        it.saved = true;
+        saveGalleryItemToDb(it);
+      });
+    }
+
+    function openTraySheet() {
       renderThumbs();
       document.getElementById('traySheet')?.classList.remove('hidden');
     }
