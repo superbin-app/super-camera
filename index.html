@@ -953,7 +953,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.10</span>
+          <span class="label" style="color:var(--sky);">v2.11</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1056,7 +1056,7 @@
     </div>
     <div class="lightbox-bottom">
       <button type="button" class="btn-icon" id="lightboxCheckBtn" onclick="toggleLightboxCheck()" style="flex:1; padding:10px;">✓ 선택</button>
-      <button type="button" class="btn-icon" onclick="shareLightboxItem()" style="flex:1; padding:10px;">공유</button>
+      <button type="button" class="btn-icon" onclick="sendLightboxItem()" style="flex:1.2; padding:10px; background:var(--blue); border-color:var(--sky); color:#FFFFFF;">전송</button>
       <button type="button" class="btn-icon" onclick="deleteLightboxItem()" style="flex:1; padding:10px; background:rgba(239,68,68,0.22); border-color:#EF4444;">삭제</button>
     </div>
   </div>
@@ -1859,16 +1859,33 @@
       openLightbox(lightboxIdx);
     }
 
-    async function shareLightboxItem() {
+    async function sendLightboxItem() {
       if (lightboxIdx < 0 || lightboxIdx >= recentThumbs.length) return;
       const item = recentThumbs[lightboxIdx];
-      const files = [(item.type === 'video' && item.blob)
-        ? new File([item.blob], item.fileName, { type: item.blob.type || 'video/webm' })
-        : dataUrlToFile(item.dataUrl, item.fileName || `supercam_${Date.now()}.jpg`)];
-      if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
-        try { await navigator.share({ files, title: '수퍼카메라 공유' }); return; } catch (e) { if (e?.name === 'AbortError') return; }
+      if (!item || !item.dataUrl) return;
+      if (item.type === 'video') {
+        showToast('동영상은 수퍼슬랙 전송 대신 저장/공유를 이용해 주세요');
+        return;
       }
-      await savePhotosBatch([item]);
+      if (!getSyncKey()) {
+        closeLightbox();
+        toggleSettingsPanel(true);
+        showToast('수퍼슬랙 전송을 위해 수퍼링크 아이디와 비밀번호를 입력하세요');
+        return;
+      }
+      pendingUploadQueue.length = 0;
+      pendingUploadQueue.push({
+        target: 'main',
+        dataUrl: item.dataUrl,
+        isSummaryShot: false,
+        displayName: item.fileName || `supercam_${Date.now()}.jpg`
+      });
+      closeLightbox();
+      closeTraySheet();
+      showToast('📤 수퍼슬랙으로 전송 중...');
+      await flushUploadQueue();
+      item.checked = false;
+      renderThumbs();
     }
 
     function deleteLightboxItem() {
@@ -2667,6 +2684,11 @@
       });
 
       window.handleHardwareBack = function() {
+        const lb = document.getElementById('lightboxModal');
+        if (lb && !lb.classList.contains('hidden')) {
+          closeLightbox();
+          return true;
+        }
         const sp = document.getElementById('settingsPanel');
         if (sp && !sp.classList.contains('hidden')) {
           toggleSettingsPanel(false);
@@ -2679,6 +2701,40 @@
         }
         return false;
       };
+
+      if (!(window.SuperCamBridge && typeof window.SuperCamBridge.openNativeCamera === 'function')) {
+        try {
+          history.pushState({ supercam: 'guard' }, '');
+          let lastBackPressAt = 0;
+          let allowLeave = false;
+          window.addEventListener('popstate', () => {
+            if (allowLeave) return;
+            if (window.handleHardwareBack && window.handleHardwareBack()) {
+              history.pushState({ supercam: 'guard' }, '');
+              return;
+            }
+            if (getUnsavedThumbs().length > 0) {
+              const ok = window.confirm('저장하지 않은 사진이 있습니다. 저장하지 않고 종료할까요?');
+              if (ok) {
+                allowLeave = true;
+                history.back();
+                return;
+              }
+              history.pushState({ supercam: 'guard' }, '');
+              return;
+            }
+            const now = Date.now();
+            if (now - lastBackPressAt < 2000) {
+              allowLeave = true;
+              history.back();
+              return;
+            }
+            lastBackPressAt = now;
+            showToast('한 번 더 뒤로가기를 누르면 종료됩니다');
+            history.pushState({ supercam: 'guard' }, '');
+          });
+        } catch (e) {}
+      }
 
       setInterval(() => {
         if (!document.hidden && !isFlushingQueue && pendingUploadQueue.length === 0 && getSyncKey()) {
