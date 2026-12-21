@@ -953,7 +953,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.12</span>
+          <span class="label" style="color:var(--sky);">v2.13</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1035,7 +1035,11 @@
           </select>
         </div>
 
-        <canvas id="wmPreviewCanvas" width="480" height="220" style="width:100%; height:auto; border-radius:10px; border:1px solid var(--border); background:#1E293B;"></canvas>
+        <div class="row-between" style="gap:6px;">
+          <span class="label" style="font-size:11.5px; color:var(--sky);">💡 아래 미리보기에서 로고를 드래그해 위치 고정</span>
+          <button type="button" class="btn-icon" onclick="resetWmLogoPos()" style="font-size:11px; padding:4px 8px;">기본 위치(왼쪽 위)</button>
+        </div>
+        <canvas id="wmPreviewCanvas" width="480" height="240" style="width:100%; height:auto; border-radius:10px; border:1px solid var(--border); background:#1E293B; touch-action:none; cursor:grab;"></canvas>
       </div>
     </div>
   </div>
@@ -1089,6 +1093,9 @@
     const WM_FONT_STORAGE = 'sb_cam_wm_font';
     const WM_DATE_FMT_STORAGE = 'sb_cam_wm_date_fmt';
     const WM_TIME_FMT_STORAGE = 'sb_cam_wm_time_fmt';
+    const WM_LOGO_POS_MODE_STORAGE = 'sb_cam_wm_logo_pos_mode';
+    const WM_LOGO_POS_X_STORAGE = 'sb_cam_wm_logo_pos_x';
+    const WM_LOGO_POS_Y_STORAGE = 'sb_cam_wm_logo_pos_y';
     const DEFAULT_SUPERBIN_LOGO_URL = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 72'%3E%3Crect x='2' y='2' width='256' height='68' rx='16' fill='%230284C7' stroke='%23FFFFFF' stroke-width='4'/%3E%3Ccircle cx='38' cy='36' r='16' fill='%2310B981' stroke='%23FFFFFF' stroke-width='3'/%3E%3Ctext x='66' y='45' fill='%23FFFFFF' font-family='sans-serif' font-size='28' font-weight='900' letter-spacing='1'%3ESUPERBIN%3C/text%3E%3C/svg%3E";
     let cachedWmLogoImg = null;
     let cachedWmLogoSrc = '';
@@ -1161,6 +1168,9 @@
     }
 
     function getWmSettings() {
+      const posMode = safeGetStorage(WM_LOGO_POS_MODE_STORAGE) || 'auto';
+      const posX = Math.max(0, Math.min(1, Number(safeGetStorage(WM_LOGO_POS_X_STORAGE) || 0.04)));
+      const posY = Math.max(0, Math.min(1, Number(safeGetStorage(WM_LOGO_POS_Y_STORAGE) || 0.45)));
       return {
         logoMode: safeGetStorage(WM_LOGO_MODE_STORAGE) || 'default',
         logoData: safeGetStorage(WM_LOGO_DATA_STORAGE) || '',
@@ -1168,8 +1178,17 @@
         textScale: Math.max(75, Math.min(150, Number(safeGetStorage(WM_TEXT_SCALE_STORAGE) || 100))),
         fontKey: safeGetStorage(WM_FONT_STORAGE) || 'sans',
         dateFmt: safeGetStorage(WM_DATE_FMT_STORAGE) || 'dmy',
-        timeFmt: safeGetStorage(WM_TIME_FMT_STORAGE) || '24hm'
+        timeFmt: safeGetStorage(WM_TIME_FMT_STORAGE) || '24hm',
+        logoPosMode: posMode,
+        logoPosX: isNaN(posX) ? 0.04 : posX,
+        logoPosY: isNaN(posY) ? 0.45 : posY
       };
+    }
+
+    function resetWmLogoPos() {
+      safeSetStorage(WM_LOGO_POS_MODE_STORAGE, 'auto');
+      renderWmPreview();
+      showToast('✓ 로고 위치를 왼쪽 위(기본)로 초기화했습니다');
     }
 
     function getWmFontFamily(fontKey) {
@@ -1279,6 +1298,53 @@
         roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress || '경기도 성남시 분당구'
       });
     }
+
+    (function bindWmLogoDrag() {
+      const canvas = document.getElementById('wmPreviewCanvas');
+      if (!canvas) return;
+      let dragging = false;
+
+      const updatePosFromClient = (clientX, clientY) => {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const wmCfg = getWmSettings();
+        if (wmCfg.logoMode === 'none' || !cachedWmLogoImg || !cachedWmLogoImg.naturalWidth) return;
+        const w = canvas.width;
+        const h = canvas.height;
+        const baseUnit = Math.min(w, h);
+        const logoH = Math.max(16, Math.round(baseUnit * 0.085 * (wmCfg.logoScale / 100)));
+        const logoW = Math.round(logoH * (cachedWmLogoImg.naturalWidth / cachedWmLogoImg.naturalHeight));
+
+        const cx = ((clientX - rect.left) / rect.width) * w;
+        const cy = ((clientY - rect.top) / rect.height) * h;
+        const lx = Math.max(0, Math.min(w - logoW, cx - logoW / 2));
+        const ly = Math.max(0, Math.min(h - logoH, cy - logoH / 2));
+        const rx = (w - logoW) > 0 ? (lx / (w - logoW)) : 0;
+        const ry = (h - logoH) > 0 ? (ly / (h - logoH)) : 0;
+        safeSetStorage(WM_LOGO_POS_MODE_STORAGE, 'custom');
+        safeSetStorage(WM_LOGO_POS_X_STORAGE, rx.toFixed(4));
+        safeSetStorage(WM_LOGO_POS_Y_STORAGE, ry.toFixed(4));
+        renderWmPreview();
+      };
+
+      canvas.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+        updatePosFromClient(e.clientX, e.clientY);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        updatePosFromClient(e.clientX, e.clientY);
+      });
+      const stopDrag = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+      };
+      canvas.addEventListener('pointerup', stopDrag);
+      canvas.addEventListener('pointercancel', stopDrag);
+    })();
 
     function saveAccountSettings() {
       const id = (document.getElementById('slIdInput')?.value || '').trim();
@@ -1488,7 +1554,11 @@
       const locH = locLines.length * Math.round(fontLoc * 1.25);
       const addrH = addrLines.length * Math.round(fontAddr * 1.28);
       const interGap = (locLines.length && addrLines.length) ? Math.round(lineGap * 0.35) : 0;
-      const gradH = locH + interGap + addrH + fontTime + (baseUnit * 0.14) + (paddingY * 1.6);
+      const hasLogo = wmCfg.logoMode !== 'none' && cachedWmLogoImg && cachedWmLogoImg.naturalWidth > 0;
+      const logoH = hasLogo ? Math.max(16, Math.round(baseUnit * 0.085 * (wmCfg.logoScale / 100))) : 0;
+      const logoW = hasLogo ? Math.round(logoH * (cachedWmLogoImg.naturalWidth / cachedWmLogoImg.naturalHeight)) : 0;
+      const autoLogoGap = (hasLogo && wmCfg.logoPosMode !== 'custom') ? (logoH + baseUnit * 0.025) : 0;
+      const gradH = locH + interGap + addrH + fontTime + autoLogoGap + (baseUnit * 0.14) + (paddingY * 1.6);
 
       const grad = ctx.createLinearGradient(0, height - gradH, 0, height);
       grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
@@ -1541,11 +1611,13 @@
       ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
       ctx.fillText(kst.dayName, metaX, rowBaseY - fontMeta * 0.05);
 
-      if (wmCfg.logoMode !== 'none' && cachedWmLogoImg && cachedWmLogoImg.naturalWidth > 0) {
-        const logoH = Math.max(16, Math.round(baseUnit * 0.085 * (wmCfg.logoScale / 100)));
-        const logoW = Math.round(logoH * (cachedWmLogoImg.naturalWidth / cachedWmLogoImg.naturalHeight));
-        const lx = width - paddingX - logoW;
-        const ly = height - paddingY - logoH;
+      if (hasLogo) {
+        let lx = paddingX;
+        let ly = Math.max(paddingY, rowBaseY - fontTime * 0.92 - logoH - baseUnit * 0.022);
+        if (wmCfg.logoPosMode === 'custom') {
+          lx = Math.round(wmCfg.logoPosX * Math.max(0, width - logoW));
+          ly = Math.round(wmCfg.logoPosY * Math.max(0, height - logoH));
+        }
         ctx.drawImage(cachedWmLogoImg, lx, ly, logoW, logoH);
       }
       ctx.shadowBlur = 0;
