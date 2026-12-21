@@ -8,6 +8,13 @@
   <meta name="apple-mobile-web-app-title" content="수퍼카메라">
   <meta name="theme-color" content="#0F172A">
   <title>수퍼카메라</title>
+  <script>
+    try {
+      if (window.SuperCamBridge && typeof window.SuperCamBridge.isEmbeddedNativeCamera === 'function' && window.SuperCamBridge.isEmbeddedNativeCamera()) {
+        document.documentElement.classList.add('native-cam-embedded');
+      }
+    } catch (e) {}
+  </script>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230F172A'/%3E%3Crect x='14' y='34' width='100' height='70' rx='16' fill='%2310B981'/%3E%3Cpath d='M44 34 L52 20 H76 L84 34 Z' fill='%2310B981'/%3E%3Ccircle cx='64' cy='69' r='22' fill='%230F172A'/%3E%3Ccircle cx='64' cy='69' r='14' fill='%2334D399'/%3E%3Ccircle cx='96' cy='48' r='5' fill='%230F172A'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230F172A'/%3E%3Crect x='14' y='34' width='100' height='70' rx='16' fill='%2310B981'/%3E%3Cpath d='M44 34 L52 20 H76 L84 34 Z' fill='%2310B981'/%3E%3Ccircle cx='64' cy='69' r='22' fill='%230F172A'/%3E%3Ccircle cx='64' cy='69' r='14' fill='%2334D399'/%3E%3Ccircle cx='96' cy='48' r='5' fill='%230F172A'/%3E%3C/svg%3E">
   <style>
@@ -469,6 +476,30 @@
       transition: transform 0.16s ease-out;
       transform-origin: center center;
     }
+    html.native-cam-embedded,
+    html.native-cam-embedded body,
+    html.native-cam-embedded .cam-modal {
+      background: transparent !important;
+    }
+    html.native-cam-embedded .cam-video {
+      display: none !important;
+    }
+    .cam-viewport-touch {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      touch-action: none;
+    }
+    .cam-web-focus-ring {
+      position: absolute;
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      border: 2px solid #FACC15;
+      pointer-events: none;
+      z-index: 2;
+      transform: translate(-50%, -50%);
+    }
     .cam-top-btn {
       background: rgba(51, 65, 85, 0.85);
       color: #FFFFFF;
@@ -681,57 +712,6 @@
       font-weight: 700;
       cursor: pointer;
     }
-    .lightbox-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 220;
-      background: rgba(0, 0, 0, 0.96);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      touch-action: none;
-    }
-    .lightbox-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: calc(env(safe-area-inset-top, 10px) + 10px) 14px 10px;
-      z-index: 3;
-      background: linear-gradient(180deg, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0) 100%);
-    }
-    .lightbox-stage {
-      flex: 1;
-      position: relative;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      touch-action: none;
-    }
-    .lightbox-stage img {
-      max-width: 100%;
-      max-height: 100%;
-      object-fit: contain;
-      user-select: none;
-      -webkit-user-drag: none;
-      transform-origin: center center;
-      will-change: transform;
-    }
-    .lightbox-stage video {
-      max-width: 100%;
-      max-height: 100%;
-      background: #000;
-    }
-    .lightbox-bottom {
-      display: flex;
-      align-items: center;
-      justify-content: space-around;
-      gap: 8px;
-      padding: 12px 14px calc(env(safe-area-inset-bottom, 12px) + 12px);
-      z-index: 3;
-      background: linear-gradient(0deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0) 100%);
-    }
     .tray-single-stage {
       position: relative;
       width: 100%;
@@ -751,6 +731,26 @@
       max-height: 100%;
       object-fit: contain;
       display: block;
+    }
+    .tray-single-stage img {
+      user-select: none;
+      -webkit-user-drag: none;
+      transform-origin: center center;
+      will-change: transform;
+    }
+    .tray-single-send-btn {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--sky);
+      background: rgba(2, 132, 199, 0.92);
+      color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      z-index: 2;
     }
     .tray-nav-btn {
       position: absolute;
@@ -867,11 +867,12 @@
 
   <div class="cam-modal" id="camModal">
     <video id="camVideo" class="cam-video" autoplay playsinline muted></video>
+    <div class="cam-viewport-touch" id="camViewportTouch"></div>
+    <div class="cam-web-focus-ring hidden" id="camWebFocusRing"></div>
     <div class="cam-flash" id="camFlash"></div>
 
     <div class="cam-tap-start hidden" id="camTapStart">
       <button type="button" class="cam-tap-btn" onclick="openBuiltInCamera()">📷 터치하여 카메라 켜기</button>
-      <button type="button" class="btn-icon" onclick="openSystemCameraFallback()" style="background:rgba(15,23,42,0.85);">기본 카메라로 찍기</button>
     </div>
 
     <div class="cam-top">
@@ -925,14 +926,15 @@
       </div>
       <div class="tray-body-scroll">
         <div id="traySingleWrap" class="tray-single-wrap hidden">
-          <div class="tray-single-stage" id="traySingleStage">
-            <img id="traySingleImg" src="" alt="" class="hidden" onclick="openLightbox(trayActiveIdx)">
+          <div class="tray-single-stage" id="traySingleStage" style="touch-action:none;">
+            <img id="traySingleImg" src="" alt="" class="hidden">
             <video id="traySingleVid" controls playsinline class="hidden"></video>
             <button type="button" class="thumb-check-btn" id="traySingleCheckBtn" onclick="toggleThumbCheck(trayActiveIdx)" aria-label="전송 선택" style="top:8px; left:8px; width:30px; height:30px; z-index:2;"></button>
             <button type="button" class="thumb-del-btn" onclick="deleteThumb(trayActiveIdx)" aria-label="삭제" style="top:8px; right:8px; width:30px; height:30px; z-index:2;">✕</button>
             <button type="button" class="tray-nav-btn" onclick="stepTraySingle(-1)" style="left:6px;">◀</button>
             <button type="button" class="tray-nav-btn" onclick="stepTraySingle(1)" style="right:6px;">▶</button>
             <span class="pill" id="traySingleCounter" style="position:absolute; bottom:8px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.82); z-index:2;">1 / 1</span>
+            <button type="button" class="tray-single-send-btn" id="traySingleSendBtn" onclick="sendSingleTrayItem()">전송</button>
           </div>
           <div class="tray-filmstrip" id="trayFilmstrip" style="flex-shrink:0;"></div>
         </div>
@@ -953,7 +955,7 @@
       <div class="row-between">
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="label" style="color:var(--sky);">v2.14</span>
+          <span class="label" style="color:var(--sky);">v2.15</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1052,27 +1054,6 @@
         </div>
         <canvas id="wmPreviewCanvas" width="480" height="240" style="width:100%; height:auto; border-radius:10px; border:1px solid var(--border); background:#1E293B; touch-action:none; cursor:grab;"></canvas>
       </div>
-    </div>
-  </div>
-
-  <div class="lightbox-overlay hidden" id="lightboxModal">
-    <div class="lightbox-top">
-      <div style="display:flex; align-items:center; gap:6px;">
-        <button type="button" class="btn-icon" onclick="stepLightbox(-1)">◀</button>
-        <span class="pill" id="lightboxCounter">1 / 1</span>
-        <button type="button" class="btn-icon" onclick="stepLightbox(1)">▶</button>
-      </div>
-      <span style="font-size:12px; color:#94A3B8;" id="lightboxZoomHint">더블탭 · 핀치 확대</span>
-      <button type="button" class="btn-icon" onclick="closeLightbox()">✕</button>
-    </div>
-    <div class="lightbox-stage" id="lightboxStage">
-      <img id="lightboxImg" src="" alt="" class="hidden">
-      <video id="lightboxVid" controls playsinline class="hidden"></video>
-    </div>
-    <div class="lightbox-bottom">
-      <button type="button" class="btn-icon" id="lightboxCheckBtn" onclick="toggleLightboxCheck()" style="flex:1; padding:10px;">✓ 선택</button>
-      <button type="button" class="btn-icon" onclick="sendLightboxItem()" style="flex:1.2; padding:10px; background:var(--blue); border-color:var(--sky); color:#FFFFFF;">전송</button>
-      <button type="button" class="btn-icon" onclick="deleteLightboxItem()" style="flex:1; padding:10px; background:rgba(239,68,68,0.22); border-color:#EF4444;">삭제</button>
     </div>
   </div>
 
@@ -1761,6 +1742,8 @@
           createdAt: item.createdAt || Date.now(),
           dataUrl: item.dataUrl,
           blob: item.blob || null,
+          videoUrl: item.videoUrl || '',
+          nativeVideoName: item.nativeVideoName || '',
           type: item.type || 'photo',
           fileName: item.fileName || '',
           saved: Boolean(item.saved)
@@ -1789,13 +1772,15 @@
         });
         rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         rows.forEach(r => {
-          const blobUrl = (r.type === 'video' && r.blob) ? URL.createObjectURL(r.blob) : '';
+          const blobUrl = r.videoUrl ? r.videoUrl : ((r.type === 'video' && r.blob) ? URL.createObjectURL(r.blob) : '');
           recentThumbs.push({
             id: r.id,
             createdAt: r.createdAt,
             dataUrl: r.dataUrl,
             blobUrl,
             blob: r.blob || null,
+            videoUrl: r.videoUrl || '',
+            nativeVideoName: r.nativeVideoName || '',
             type: r.type || 'photo',
             fileName: r.fileName || `supercam_${r.createdAt || Date.now()}.jpg`,
             checked: false,
@@ -1806,28 +1791,53 @@
       } catch (e) {}
     }
 
+    function isEmbeddedNativeCam() {
+      try {
+        return Boolean(window.SuperCamBridge && typeof window.SuperCamBridge.isEmbeddedNativeCamera === 'function' && window.SuperCamBridge.isEmbeddedNativeCamera());
+      } catch (e) {
+        return false;
+      }
+    }
+
     const GALLERY_VIEW_MODE_STORAGE = 'sb_cam_gallery_view_mode';
     let galleryViewMode = safeGetStorage(GALLERY_VIEW_MODE_STORAGE) || 'single';
     if (!['single', 'grid1', 'grid2', 'grid3', 'grid4'].includes(galleryViewMode)) {
       galleryViewMode = galleryViewMode === 'grid' ? 'grid3' : 'single';
     }
+    let prevGridModeBeforeSingle = null;
     let trayActiveIdx = 0;
 
     function setGalleryViewMode(mode) {
+      prevGridModeBeforeSingle = null;
       galleryViewMode = ['single', 'grid1', 'grid2', 'grid3', 'grid4'].includes(mode) ? mode : 'single';
       safeSetStorage(GALLERY_VIEW_MODE_STORAGE, galleryViewMode);
+      resetSingleZoom();
       renderThumbs();
+    }
+
+    function openSingleFromGrid(idx) {
+      if (idx < 0 || idx >= recentThumbs.length) return;
+      if (galleryViewMode !== 'single') {
+        prevGridModeBeforeSingle = galleryViewMode;
+      }
+      galleryViewMode = 'single';
+      trayActiveIdx = idx;
+      resetSingleZoom();
+      renderThumbs();
+      if (typeof pushBackGuard === 'function') pushBackGuard('single');
     }
 
     function selectTraySingle(idx) {
       if (idx < 0 || idx >= recentThumbs.length) return;
       trayActiveIdx = idx;
+      resetSingleZoom();
       renderThumbs();
     }
 
     function stepTraySingle(delta) {
       if (!recentThumbs.length) return;
       trayActiveIdx = (trayActiveIdx + delta + recentThumbs.length) % recentThumbs.length;
+      resetSingleZoom();
       renderThumbs();
     }
 
@@ -1874,30 +1884,44 @@
         const sVid = document.getElementById('traySingleVid');
         const sCheck = document.getElementById('traySingleCheckBtn');
         const sCounter = document.getElementById('traySingleCounter');
+        const sSendBtn = document.getElementById('traySingleSendBtn');
         const film = document.getElementById('trayFilmstrip');
-        if (sCounter) sCounter.textContent = `${trayActiveIdx + 1} / ${recentThumbs.length} (사진 탭 시 확대)`;
+        if (sCounter) sCounter.textContent = `${trayActiveIdx + 1} / ${recentThumbs.length}`;
         if (sCheck) {
           const isChk = Boolean(cur.checked);
           sCheck.className = `thumb-check-btn${isChk ? ' checked' : ''}`;
           sCheck.textContent = isChk ? '✓' : '';
         }
-        if (cur.type === 'video' && cur.blobUrl) {
+        const mediaVidUrl = cur.videoUrl || cur.blobUrl || '';
+        if (cur.type === 'video' && mediaVidUrl) {
           if (sImg) sImg.classList.add('hidden');
-          if (sVid) { sVid.src = cur.blobUrl; sVid.classList.remove('hidden'); }
+          if (sVid) {
+            if (sVid.getAttribute('src') !== mediaVidUrl) sVid.src = mediaVidUrl;
+            sVid.classList.remove('hidden');
+          }
+          if (sSendBtn) sSendBtn.classList.add('hidden');
         } else {
-          if (sVid) { sVid.pause(); sVid.src = ''; sVid.classList.add('hidden'); }
+          if (sVid) { sVid.pause(); sVid.removeAttribute('src'); sVid.classList.add('hidden'); }
           if (sImg) { sImg.src = cur.dataUrl; sImg.classList.remove('hidden'); }
+          if (sSendBtn) sSendBtn.classList.remove('hidden');
         }
         if (film) {
           film.innerHTML = recentThumbs.map((it, idx) => {
             const u = typeof it === 'string' ? it : it.dataUrl;
             const chk = Boolean(it.checked);
-            return `<div class="tray-film-item${idx === trayActiveIdx ? ' active' : ''}" onclick="selectTraySingle(${idx})"><img src="${u}" alt="">${chk ? '<span class="tray-film-dot">✓</span>' : ''}</div>`;
+            const vidDot = (typeof it === 'object' && it.type === 'video') ? '<span style="position:absolute;right:2px;bottom:2px;font-size:9px;background:rgba(220,38,38,0.9);color:#fff;border-radius:3px;padding:0 3px;">▶</span>' : '';
+            return `<div class="tray-film-item${idx === trayActiveIdx ? ' active' : ''}" onclick="selectTraySingle(${idx})"><img src="${u}" alt="">${chk ? '<span class="tray-film-dot">✓</span>' : ''}${vidDot}</div>`;
           }).join('');
+          const activeEl = film.querySelector('.tray-film-item.active');
+          if (activeEl && activeEl.scrollIntoView) {
+            try { activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
+          }
         }
         return;
       }
 
+      const sVid = document.getElementById('traySingleVid');
+      if (sVid) { sVid.pause(); sVid.removeAttribute('src'); }
       if (singleWrap) singleWrap.classList.add('hidden');
       if (!grid) return;
       const colCls = galleryViewMode === 'grid1' ? 'grid-1'
@@ -1909,99 +1933,38 @@
         const checked = typeof item === 'string' ? false : Boolean(item.checked);
         const isVid = typeof item === 'object' && item.type === 'video';
         const vidBadge = isVid ? `<span class="thumb-video-badge">▶ 영상</span>` : '';
-        return `<div class="thumb-box"><img src="${u}" alt="" onclick="openLightbox(${idx})">${vidBadge}<button type="button" class="thumb-check-btn${checked ? ' checked' : ''}" onclick="event.stopPropagation(); toggleThumbCheck(${idx})" aria-label="전송 선택">${checked ? '✓' : ''}</button><button type="button" class="thumb-del-btn" onclick="event.stopPropagation(); deleteThumb(${idx})" aria-label="삭제">✕</button></div>`;
+        return `<div class="thumb-box"><img src="${u}" alt="" onclick="openSingleFromGrid(${idx})">${vidBadge}<button type="button" class="thumb-check-btn${checked ? ' checked' : ''}" onclick="event.stopPropagation(); toggleThumbCheck(${idx})" aria-label="전송 선택">${checked ? '✓' : ''}</button><button type="button" class="thumb-del-btn" onclick="event.stopPropagation(); deleteThumb(${idx})" aria-label="삭제">✕</button></div>`;
       }).join('');
       grid.classList.remove('hidden');
     }
 
-    let lightboxIdx = -1;
-    let lbScale = 1;
-    let lbTx = 0;
-    let lbTy = 0;
+    let singleScale = 1;
+    let singleTx = 0;
+    let singleTy = 0;
 
-    function applyLightboxTransform() {
-      const img = document.getElementById('lightboxImg');
+    function applySingleTransform() {
+      const img = document.getElementById('traySingleImg');
       if (img) {
-        img.style.transform = `translate3d(${lbTx}px, ${lbTy}px, 0) scale(${lbScale})`;
+        img.style.transform = `translate3d(${singleTx}px, ${singleTy}px, 0) scale(${singleScale})`;
       }
     }
 
-    function resetLightboxZoom() {
-      lbScale = 1;
-      lbTx = 0;
-      lbTy = 0;
-      applyLightboxTransform();
+    function resetSingleZoom() {
+      singleScale = 1;
+      singleTx = 0;
+      singleTy = 0;
+      applySingleTransform();
     }
 
-    function openLightbox(idx) {
-      if (idx < 0 || idx >= recentThumbs.length) return;
-      lightboxIdx = idx;
-      const item = recentThumbs[idx];
-      const img = document.getElementById('lightboxImg');
-      const vid = document.getElementById('lightboxVid');
-      const counter = document.getElementById('lightboxCounter');
-      const checkBtn = document.getElementById('lightboxCheckBtn');
-      const hint = document.getElementById('lightboxZoomHint');
-      if (counter) counter.textContent = `${idx + 1} / ${recentThumbs.length}`;
-      if (checkBtn) {
-        const isChecked = Boolean(item.checked);
-        checkBtn.textContent = isChecked ? '✓ 선택됨' : '선택';
-        checkBtn.style.background = isChecked ? 'var(--green)' : '';
-        checkBtn.style.color = isChecked ? '#06281E' : '';
-      }
-      resetLightboxZoom();
-      if (item.type === 'video' && item.blobUrl) {
-        if (img) img.classList.add('hidden');
-        if (vid) {
-          vid.src = item.blobUrl;
-          vid.classList.remove('hidden');
-        }
-        if (hint) hint.textContent = '동영상 재생';
-      } else {
-        if (vid) {
-          vid.pause();
-          vid.src = '';
-          vid.classList.add('hidden');
-        }
-        if (img) {
-          img.src = item.dataUrl;
-          img.classList.remove('hidden');
-        }
-        if (hint) hint.textContent = '더블탭 · 핀치 확대';
-      }
-      document.getElementById('lightboxModal')?.classList.remove('hidden');
-      if (typeof pushBackGuard === 'function') pushBackGuard('lightbox');
-    }
-
-    function closeLightbox() {
-      const vid = document.getElementById('lightboxVid');
-      if (vid) { vid.pause(); vid.src = ''; }
-      document.getElementById('lightboxModal')?.classList.add('hidden');
-      lightboxIdx = -1;
-    }
-
-    function stepLightbox(delta) {
-      if (!recentThumbs.length) { closeLightbox(); return; }
-      const next = (lightboxIdx + delta + recentThumbs.length) % recentThumbs.length;
-      openLightbox(next);
-    }
-
-    function toggleLightboxCheck() {
-      if (lightboxIdx < 0 || lightboxIdx >= recentThumbs.length) return;
-      toggleThumbCheck(lightboxIdx);
-      openLightbox(lightboxIdx);
-    }
-
-    async function sendLightboxItem() {
-      if (lightboxIdx < 0 || lightboxIdx >= recentThumbs.length) return;
-      const item = recentThumbs[lightboxIdx];
+    async function sendSingleTrayItem() {
+      if (trayActiveIdx < 0 || trayActiveIdx >= recentThumbs.length) return;
+      const item = recentThumbs[trayActiveIdx];
       if (!item || !item.dataUrl) return;
       if (item.type === 'video') {
         showToast('동영상은 수퍼슬랙 전송 대신 저장/공유를 이용해 주세요');
         return;
       }
       if (!getSyncKey()) {
-        closeLightbox();
         toggleSettingsPanel(true);
         showToast('수퍼슬랙 전송을 위해 수퍼링크 아이디와 비밀번호를 입력하세요');
         return;
@@ -2013,7 +1976,6 @@
         isSummaryShot: false,
         displayName: item.fileName || `supercam_${Date.now()}.jpg`
       });
-      closeLightbox();
       closeTraySheet();
       showToast('📤 수퍼슬랙으로 전송 중...');
       await flushUploadQueue();
@@ -2021,74 +1983,91 @@
       renderThumbs();
     }
 
-    function deleteLightboxItem() {
-      if (lightboxIdx < 0 || lightboxIdx >= recentThumbs.length) return;
-      const idx = lightboxIdx;
-      deleteThumb(idx);
-      if (!recentThumbs.length) {
-        closeLightbox();
-      } else {
-        openLightbox(Math.min(idx, recentThumbs.length - 1));
-      }
-    }
-
-    (function bindLightboxGestures() {
-      const stage = document.getElementById('lightboxStage');
+    (function bindTraySingleGestures() {
+      const stage = document.getElementById('traySingleStage');
       if (!stage) return;
       let startDist = 0;
       let startScale = 1;
+      let startX = 0;
+      let startY = 0;
       let lastX = 0;
       let lastY = 0;
       let isPanning = false;
+      let isSwiping = false;
       let lastTapAt = 0;
 
       const touchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const isControlTarget = (t) => Boolean(t && t.closest && t.closest('button, video'));
 
       stage.addEventListener('touchstart', (e) => {
+        if (isControlTarget(e.target)) return;
+        const cur = recentThumbs[trayActiveIdx];
+        if (!cur || cur.type === 'video') return;
         if (e.touches.length === 2) {
           startDist = touchDist(e.touches[0], e.touches[1]);
-          startScale = lbScale;
+          startScale = singleScale;
           isPanning = false;
+          isSwiping = false;
         } else if (e.touches.length === 1) {
           const now = Date.now();
           if (now - lastTapAt < 280) {
-            lbScale = lbScale > 1.2 ? 1 : 2.5;
-            if (lbScale === 1) { lbTx = 0; lbTy = 0; }
-            applyLightboxTransform();
+            singleScale = singleScale > 1.2 ? 1 : 2.5;
+            if (singleScale === 1) { singleTx = 0; singleTy = 0; }
+            applySingleTransform();
             lastTapAt = 0;
+            isPanning = false;
+            isSwiping = false;
             return;
           }
           lastTapAt = now;
-          if (lbScale > 1.05) {
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          lastX = startX;
+          lastY = startY;
+          if (singleScale > 1.05) {
             isPanning = true;
-            lastX = e.touches[0].clientX;
-            lastY = e.touches[0].clientY;
+            isSwiping = false;
+          } else {
+            isPanning = false;
+            isSwiping = true;
           }
         }
       }, { passive: true });
 
       stage.addEventListener('touchmove', (e) => {
+        const cur = recentThumbs[trayActiveIdx];
+        if (!cur || cur.type === 'video') return;
         if (e.touches.length === 2 && startDist > 0) {
           e.preventDefault();
           const curDist = touchDist(e.touches[0], e.touches[1]);
-          lbScale = Math.max(1, Math.min(4.5, startScale * (curDist / startDist)));
-          if (lbScale <= 1.02) { lbScale = 1; lbTx = 0; lbTy = 0; }
-          applyLightboxTransform();
-        } else if (e.touches.length === 1 && isPanning && lbScale > 1.05) {
+          singleScale = Math.max(1, Math.min(4.5, startScale * (curDist / startDist)));
+          if (singleScale <= 1.02) { singleScale = 1; singleTx = 0; singleTy = 0; }
+          applySingleTransform();
+        } else if (e.touches.length === 1 && isPanning && singleScale > 1.05) {
           e.preventDefault();
           const dx = e.touches[0].clientX - lastX;
           const dy = e.touches[0].clientY - lastY;
           lastX = e.touches[0].clientX;
           lastY = e.touches[0].clientY;
-          lbTx += dx;
-          lbTy += dy;
-          applyLightboxTransform();
+          singleTx += dx;
+          singleTy += dy;
+          applySingleTransform();
         }
       }, { passive: false });
 
       stage.addEventListener('touchend', (e) => {
+        if (isSwiping && singleScale <= 1.05 && e.changedTouches && e.changedTouches.length === 1) {
+          const dx = e.changedTouches[0].clientX - startX;
+          const dy = e.changedTouches[0].clientY - startY;
+          if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+            stepTraySingle(dx < 0 ? 1 : -1);
+          }
+        }
         if (e.touches.length < 2) startDist = 0;
-        if (e.touches.length === 0) isPanning = false;
+        if (e.touches.length === 0) {
+          isPanning = false;
+          isSwiping = false;
+        }
       }, { passive: true });
     })();
 
@@ -2129,6 +2108,10 @@
     }
 
     function closeTraySheet() {
+      const sVid = document.getElementById('traySingleVid');
+      if (sVid) { sVid.pause(); sVid.removeAttribute('src'); }
+      prevGridModeBeforeSingle = null;
+      resetSingleZoom();
       document.getElementById('traySheet')?.classList.add('hidden');
     }
 
@@ -2142,14 +2125,16 @@
               id: it.id || `m_${now}_${Math.random().toString(36).slice(2, 7)}`,
               createdAt: it.createdAt || now,
               dataUrl: it.dataUrl,
-              blobUrl: it.blobUrl || '',
+              blobUrl: it.blobUrl || it.videoUrl || '',
               blob: it.blob || null,
+              videoUrl: it.videoUrl || '',
+              nativeVideoName: it.nativeVideoName || '',
               type: it.type || 'photo',
               fileName: it.fileName || `supercam_${now}.jpg`,
               checked: it.checked !== false,
               saved: Boolean(it.saved)
             };
-        if (itemObj.dataUrl) {
+        if (itemObj.dataUrl || itemObj.videoUrl) {
           recentThumbs.unshift(itemObj);
           saveGalleryItemToDb(itemObj);
         }
@@ -2172,7 +2157,10 @@
       if (idx < 0 || idx >= recentThumbs.length) return;
       const [removed] = recentThumbs.splice(idx, 1);
       if (removed?.id) deleteGalleryItemFromDb(removed.id);
-      if (removed?.blobUrl) { try { URL.revokeObjectURL(removed.blobUrl); } catch (e) {} }
+      if (removed?.nativeVideoName && window.SuperCamBridge && typeof window.SuperCamBridge.deleteNativeVideo === 'function') {
+        try { window.SuperCamBridge.deleteNativeVideo(removed.nativeVideoName); } catch (e) {}
+      }
+      if (removed?.blobUrl && !removed?.videoUrl) { try { URL.revokeObjectURL(removed.blobUrl); } catch (e) {} }
       const removedUrl = typeof removed === 'string' ? removed : removed?.dataUrl;
       if (removedUrl) {
         for (let i = pendingUploadQueue.length - 1; i >= 0; i--) {
@@ -2229,12 +2217,16 @@
       if (window.SuperCamBridge && typeof window.SuperCamBridge.savePhotoToFolder === 'function') {
         let saved = 0;
         items.forEach((it, idx) => {
-          const name = it.fileName || `supercam_${Date.now()}_${idx + 1}.jpg`;
           try {
-            if (window.SuperCamBridge.savePhotoToFolder(it.dataUrl, name, folder)) saved++;
+            if (it.type === 'video' && it.nativeVideoName && typeof window.SuperCamBridge.saveVideoToFolder === 'function') {
+              if (window.SuperCamBridge.saveVideoToFolder(it.nativeVideoName, folder)) saved++;
+            } else if (it.dataUrl) {
+              const name = it.fileName || `supercam_${Date.now()}_${idx + 1}.jpg`;
+              if (window.SuperCamBridge.savePhotoToFolder(it.dataUrl, name, folder)) saved++;
+            }
           } catch (e) {}
         });
-        showToast(`✓ ${folder} 폴더에 ${saved}장 저장됨`);
+        showToast(`✓ ${folder} 폴더에 ${saved}개 저장됨`);
         return;
       }
       if (isIosDevice() && navigator.share && navigator.canShare) {
@@ -2311,8 +2303,73 @@
       renderThumbs();
     }
 
+    let nativeVideoRecording = false;
+
+    function updateZoomHighlight(ratio) {
+      document.getElementById('zoomWideBtn')?.classList.toggle('active', ratio < 0.85);
+      document.getElementById('zoom1xBtn')?.classList.toggle('active', ratio >= 0.85 && ratio < 1.6);
+      document.getElementById('zoom2xBtn')?.classList.toggle('active', ratio >= 1.6);
+    }
+
+    window.onNativeZoomCapabilities = function (minZoom, maxZoom, curZoom) {
+      const wideBtn = document.getElementById('zoomWideBtn');
+      if (wideBtn) wideBtn.classList.toggle('hidden', minZoom > 0.72);
+      camZoomRatio = curZoom || 1.0;
+      updateZoomHighlight(camZoomRatio);
+    };
+
+    window.onNativeZoomChanged = function (curZoom) {
+      camZoomRatio = curZoom || 1.0;
+      updateZoomHighlight(camZoomRatio);
+    };
+
+    window.onNativeVideoStateChanged = function (isRec) {
+      nativeVideoRecording = Boolean(isRec);
+      const timerEl = document.getElementById('camRecordTimer');
+      const inner = document.getElementById('camShutterInner');
+      if (nativeVideoRecording) {
+        recStartMs = Date.now();
+        if (timerEl) { timerEl.textContent = '● 00:00'; timerEl.classList.remove('hidden'); }
+        if (recTimerId) clearInterval(recTimerId);
+        recTimerId = setInterval(() => {
+          if (timerEl) timerEl.textContent = formatRecTime(Date.now() - recStartMs);
+        }, 400);
+        if (inner) inner.className = 'cam-shutter-inner video-rec';
+      } else {
+        if (recTimerId) { clearInterval(recTimerId); recTimerId = 0; }
+        if (timerEl) timerEl.classList.add('hidden');
+        if (inner) inner.className = camMode === 'video' ? 'cam-shutter-inner video-idle' : 'cam-shutter-inner';
+      }
+    };
+
+    window.onNativeVideoRecorded = async function (videoUrl, thumbDataUrl, fileName) {
+      let finalThumb = thumbDataUrl || '';
+      if (finalThumb) {
+        const meta = {
+          startLoc: (tabletWorkState?.startLocation || '').trim(),
+          roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress
+        };
+        try { finalThumb = await renderWatermarkedUrl(finalThumb, meta, 960, 0.80); } catch (e) {}
+      }
+      let isSaved = false;
+      if (isAutoSaveEnabled() && window.SuperCamBridge && typeof window.SuperCamBridge.saveVideoToFolder === 'function') {
+        try { isSaved = Boolean(window.SuperCamBridge.saveVideoToFolder(fileName, getSaveFolderName())); } catch (e) {}
+      }
+      appendThumbs([{
+        dataUrl: finalThumb,
+        blobUrl: videoUrl,
+        videoUrl,
+        nativeVideoName: fileName,
+        type: 'video',
+        fileName,
+        checked: false,
+        saved: isSaved
+      }]);
+      showToast(isSaved ? '✓ 동영상 촬영·저장 완료' : '✓ 동영상 촬영 완료 (사진첩에 보관)');
+    };
+
     function setCamMode(mode) {
-      if (activeMediaRecorder) return;
+      if (activeMediaRecorder || nativeVideoRecording) return;
       camMode = mode === 'video' ? 'video' : 'photo';
       document.getElementById('modePhotoBtn')?.classList.toggle('active', camMode === 'photo');
       document.getElementById('modeVideoBtn')?.classList.toggle('active', camMode === 'video');
@@ -2320,13 +2377,19 @@
       if (inner) {
         inner.className = camMode === 'video' ? 'cam-shutter-inner video-idle' : 'cam-shutter-inner';
       }
+      if (isEmbeddedNativeCam() && typeof window.SuperCamBridge.setCaptureMode === 'function') {
+        window.SuperCamBridge.setCaptureMode(camMode);
+      }
     }
 
     async function setCamZoom(ratio) {
       camZoomRatio = ratio;
-      document.getElementById('zoomWideBtn')?.classList.toggle('active', Math.abs(ratio - 0.6) < 0.05);
-      document.getElementById('zoom1xBtn')?.classList.toggle('active', Math.abs(ratio - 1.0) < 0.05);
-      document.getElementById('zoom2xBtn')?.classList.toggle('active', Math.abs(ratio - 2.0) < 0.05);
+      updateZoomHighlight(ratio);
+
+      if (isEmbeddedNativeCam() && typeof window.SuperCamBridge.setZoom === 'function') {
+        window.SuperCamBridge.setZoom(ratio);
+        return;
+      }
 
       const track = cameraStream?.getVideoTracks?.()[0];
       const video = document.getElementById('camVideo');
@@ -2355,6 +2418,10 @@
       if (btn) {
         btn.textContent = camFlashMode === 'on' ? '⚡켬' : (camFlashMode === 'off' ? '⚡끔' : '⚡자동');
       }
+      if (isEmbeddedNativeCam() && typeof window.SuperCamBridge.setFlashMode === 'function') {
+        window.SuperCamBridge.setFlashMode(camFlashMode);
+        return;
+      }
       const track = cameraStream?.getVideoTracks?.()[0];
       if (track && typeof track.getCapabilities === 'function') {
         try {
@@ -2368,12 +2435,75 @@
 
     function handleShutterClick() {
       if (camMode === 'video') {
+        if (isEmbeddedNativeCam()) {
+          if (nativeVideoRecording) window.SuperCamBridge.stopVideoRecording();
+          else window.SuperCamBridge.startVideoRecording();
+          return;
+        }
         if (activeMediaRecorder) stopVideoRecording();
         else startVideoRecording();
       } else {
         captureFromBuiltInCamera();
       }
     }
+
+    (function bindCamViewportGestures() {
+      const vp = document.getElementById('camViewportTouch');
+      if (!vp) return;
+      let lastPinchDist = 0;
+      let isPinching = false;
+      let focusTimer = 0;
+      const touchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+      vp.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          lastPinchDist = touchDist(e.touches[0], e.touches[1]);
+          isPinching = true;
+        } else if (e.touches.length === 1) {
+          isPinching = false;
+        }
+      }, { passive: true });
+
+      vp.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && lastPinchDist > 0) {
+          e.preventDefault();
+          const dist = touchDist(e.touches[0], e.touches[1]);
+          const factor = dist / lastPinchDist;
+          lastPinchDist = dist;
+          if (isEmbeddedNativeCam() && typeof window.SuperCamBridge.scaleZoom === 'function') {
+            window.SuperCamBridge.scaleZoom(factor);
+          } else {
+            const next = Math.max(1.0, Math.min(4.0, (camZoomRatio || 1.0) * factor));
+            setCamZoom(next);
+          }
+        }
+      }, { passive: false });
+
+      vp.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) lastPinchDist = 0;
+        if (!isPinching && e.touches.length === 0 && e.changedTouches && e.changedTouches.length === 1) {
+          const t = e.changedTouches[0];
+          const rect = vp.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const nx = (t.clientX - rect.left) / rect.width;
+            const ny = (t.clientY - rect.top) / rect.height;
+            if (isEmbeddedNativeCam() && typeof window.SuperCamBridge.tapToFocus === 'function') {
+              window.SuperCamBridge.tapToFocus(nx, ny);
+            } else {
+              const ring = document.getElementById('camWebFocusRing');
+              if (ring) {
+                ring.style.left = `${t.clientX - rect.left}px`;
+                ring.style.top = `${t.clientY - rect.top}px`;
+                ring.classList.remove('hidden');
+                if (focusTimer) clearTimeout(focusTimer);
+                focusTimer = setTimeout(() => ring.classList.add('hidden'), 1100);
+              }
+            }
+          }
+        }
+        if (e.touches.length === 0) isPinching = false;
+      }, { passive: true });
+    })();
 
     function formatRecTime(ms) {
       const sec = Math.max(0, Math.floor(ms / 1000));
@@ -2383,8 +2513,8 @@
     }
 
     async function startVideoRecording() {
-      if (window.SuperCamBridge && typeof window.SuperCamBridge.openNativeCamera === 'function') {
-        window.SuperCamBridge.openNativeCamera();
+      if (isEmbeddedNativeCam()) {
+        window.SuperCamBridge.startVideoRecording();
         return;
       }
       const video = document.getElementById('camVideo');
@@ -2492,11 +2622,22 @@
       };
       const added = [];
       for (let i = 0; i < rawUrls.length; i++) {
+        const srcUrl = rawUrls[i];
         try {
-          const dataUrl = await renderWatermarkedUrl(rawUrls[i], meta, 2048, 0.90);
+          const dataUrl = await renderWatermarkedUrl(srcUrl, meta, 2048, 0.90);
           const fileName = `cam_${Date.now()}_${i + 1}.jpg`;
-          added.push({ dataUrl, fileName, checked: true, saved: false });
+          let isSaved = false;
+          if (isAutoSaveEnabled()) {
+            isSaved = Boolean(saveSinglePhoto(dataUrl, fileName));
+          }
+          added.push({ dataUrl, fileName, checked: true, saved: isSaved });
         } catch (e) {}
+        if (typeof srcUrl === 'string' && srcUrl.includes('/cam_media/') && window.SuperCamBridge && typeof window.SuperCamBridge.deleteTempMedia === 'function') {
+          const tmpName = srcUrl.split('/cam_media/')[1]?.split('?')[0];
+          if (tmpName) {
+            try { window.SuperCamBridge.deleteTempMedia(tmpName); } catch (e) {}
+          }
+        }
       }
       if (!added.length) return;
       appendThumbs(added);
@@ -2510,7 +2651,7 @@
         }));
         flushUploadQueue();
       } else {
-        showToast(`📷 사진함에 ${added.length}장 담김 (사진함을 눌러 저장·전송)`);
+        showToast(added[0].saved ? `✓ 사진 저장 완료 (${recentThumbs.length}장)` : `📷 사진첩에 ${added.length}장 담김`);
       }
     };
 
@@ -2521,9 +2662,10 @@
     window.onNativeCameraCancelled = function () {};
 
     async function openBuiltInCamera() {
-      if (window.SuperCamBridge && typeof window.SuperCamBridge.openNativeCamera === 'function') {
+      if (isEmbeddedNativeCam()) {
+        document.documentElement.classList.add('native-cam-embedded');
         document.getElementById('camTapStart')?.classList.add('hidden');
-        window.SuperCamBridge.openNativeCamera();
+        refreshLocPreview();
         return;
       }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -2555,8 +2697,8 @@
     }
 
     function captureFromBuiltInCamera() {
-      if (window.SuperCamBridge && typeof window.SuperCamBridge.openNativeCamera === 'function') {
-        window.SuperCamBridge.openNativeCamera();
+      if (isEmbeddedNativeCam()) {
+        window.SuperCamBridge.capturePhoto();
         return;
       }
       const video = document.getElementById('camVideo');
@@ -2819,7 +2961,7 @@
 
       let allowWebLeave = false;
       function pushBackGuard(tag) {
-        if (window.SuperCamBridge && typeof window.SuperCamBridge.openNativeCamera === 'function') return;
+        if (isEmbeddedNativeCam()) return;
         try { history.pushState({ supercam: tag || 'guard', ts: Date.now() }, ''); } catch (e) {}
       }
       window.pushBackGuard = pushBackGuard;
@@ -2866,11 +3008,6 @@
           window.closeExitConfirmModal();
           return true;
         }
-        const lb = document.getElementById('lightboxModal');
-        if (lb && !lb.classList.contains('hidden')) {
-          closeLightbox();
-          return true;
-        }
         const sp = document.getElementById('settingsPanel');
         if (sp && !sp.classList.contains('hidden')) {
           toggleSettingsPanel(false);
@@ -2878,13 +3015,20 @@
         }
         const ts = document.getElementById('traySheet');
         if (ts && !ts.classList.contains('hidden')) {
+          if (galleryViewMode === 'single' && prevGridModeBeforeSingle) {
+            galleryViewMode = prevGridModeBeforeSingle;
+            prevGridModeBeforeSingle = null;
+            resetSingleZoom();
+            renderThumbs();
+            return true;
+          }
           closeTraySheet();
           return true;
         }
         return false;
       };
 
-      if (!(window.SuperCamBridge && typeof window.SuperCamBridge.openNativeCamera === 'function')) {
+      if (!isEmbeddedNativeCam()) {
         let rootGuardArmed = false;
         const armRootGuardOnce = () => {
           if (rootGuardArmed) return;
