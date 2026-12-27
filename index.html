@@ -956,7 +956,7 @@
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:6px;">
           <button type="button" class="btn-icon" onclick="checkCameraOtaManual()" style="font-size:11px; padding:4px 8px;">업데이트</button>
-          <span class="label" style="color:var(--sky);">v2.17</span>
+          <span class="label" style="color:var(--sky);">v2.19</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1321,8 +1321,8 @@
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
       drawWatermarkOnCtx(ctx, w, h, {
-        startLoc: (tabletWorkState?.startLocation || '').trim() || '수퍼빈 현장 거점',
-        roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress || '경기도 성남시 분당구'
+        startLoc: getSyncedStartLoc() || '수퍼빈 현장 거점',
+        roadAddress: getSyncedRoadAddr() || '경기도 성남시 분당구'
       });
     }
 
@@ -1407,35 +1407,57 @@
         (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     }
 
+    function getSyncedStartLoc() {
+      return String(tabletWorkState?.draft?.start || tabletWorkState?.startLocation || '').trim();
+    }
+
+    function getSyncedRoadAddr() {
+      return String(tabletWorkState?.draft?.addr || tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress;
+    }
+
     function refreshLocPreview() {
-      const startLoc = (tabletWorkState?.startLocation || '').trim();
-      const roadAddr = (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress;
+      const startLoc = getSyncedStartLoc();
+      const roadAddr = getSyncedRoadAddr();
       const locEl = document.getElementById('camLocLabel');
       if (locEl) {
         locEl.textContent = startLoc || roadAddr || '수퍼카메라';
       }
     }
 
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+      if (typeof AbortController === 'undefined') {
+        return fetch(url, options);
+      }
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: ctrl.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
     async function pullSettingsJson(syncKey) {
       const url = `${CLOUD_SYNC_URL}?action=pull_settings&syncKey=${encodeURIComponent(syncKey)}&t=${Date.now()}`;
-      const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+      const res = await fetchWithTimeout(url, { method: 'GET', cache: 'no-store' }, 15000);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const raw = await res.json();
       return (raw && raw.settings && typeof raw.settings === 'object') ? raw.settings : raw;
     }
 
     async function pushSettingsJson(syncKey, settingsObj) {
-      const res = await fetch(CLOUD_SYNC_URL, {
+      const res = await fetchWithTimeout(CLOUD_SYNC_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action: 'push_settings', syncKey, settings: settingsObj })
-      });
+      }, 20000);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json().catch(() => ({}));
       if (data && data.error) throw new Error(data.message || data.error);
       return data;
     }
 
+    let isPullingTabletState = false;
     async function pullTabletWorkState() {
       const key = getSyncKey();
       if (!key) {
@@ -1443,9 +1465,11 @@
         refreshLocPreview();
         return;
       }
+      if (isPullingTabletState) return;
+      isPullingTabletState = true;
       try {
         const remote = await pullSettingsJson(`WORK_${key}`);
-        if (remote && typeof remote === 'object' && (remote.workSyncVersion || remote.startLocation || remote.updatedAt)) {
+        if (remote && typeof remote === 'object' && (remote.workSyncVersion || remote.draft || remote.startLocation || remote.updatedAt)) {
           tabletWorkState = remote;
           const cnt = Number(tabletWorkState.photoCount || 0);
           if (!isFlushingQueue && pendingUploadQueue.length === 0) {
@@ -1458,6 +1482,8 @@
         }
       } catch (e) {
         if (!isFlushingQueue) setSyncPill('err', '동기화 오류');
+      } finally {
+        isPullingTabletState = false;
       }
     }
 
@@ -2554,8 +2580,8 @@
       recCanvas.height = rh;
       const rCtx = recCanvas.getContext('2d');
       const meta = {
-        startLoc: (tabletWorkState?.startLocation || '').trim(),
-        roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress
+        startLoc: getSyncedStartLoc(),
+        roadAddress: getSyncedRoadAddr()
       };
       const effectiveZoom = camHardwareZoomSupported ? 1.0 : camZoomRatio;
 
@@ -2636,8 +2662,8 @@
     window.onNativeCameraPhotos = async function (rawUrls) {
       if (!Array.isArray(rawUrls) || !rawUrls.length) return;
       const meta = {
-        startLoc: (tabletWorkState?.startLocation || '').trim(),
-        roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress
+        startLoc: getSyncedStartLoc(),
+        roadAddress: getSyncedRoadAddr()
       };
       const added = [];
       for (let i = 0; i < rawUrls.length; i++) {
@@ -2731,8 +2757,8 @@
         setTimeout(() => flash.classList.remove('active'), 110);
       }
       const meta = {
-        startLoc: (tabletWorkState?.startLocation || '').trim(),
-        roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress
+        startLoc: getSyncedStartLoc(),
+        roadAddress: getSyncedRoadAddr()
       };
       const effectiveZoom = camHardwareZoomSupported ? 1.0 : camZoomRatio;
       const dataUrl = renderWatermarkedSource(video, video.videoWidth, video.videoHeight, meta, 2048, 0.90, effectiveZoom);
@@ -2802,8 +2828,8 @@
       if (!files.length) return;
 
       const meta = {
-        startLoc: (tabletWorkState?.startLocation || '').trim(),
-        roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress
+        startLoc: getSyncedStartLoc(),
+        roadAddress: getSyncedRoadAddr()
       };
 
       try {
@@ -2839,7 +2865,7 @@
     async function uploadSinglePhotoToDriveWithRetry(b64, fileName, syncKey, batchId, index) {
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const upRes = await fetch(CLOUD_SYNC_URL, {
+          const upRes = await fetchWithTimeout(CLOUD_SYNC_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({
@@ -2851,7 +2877,7 @@
               mimeType: 'image/jpeg',
               base64: b64
             })
-          }).then(r => r.json()).catch(() => null);
+          }, 25000).then(r => r.json()).catch(() => null);
           if (upRes && upRes.ok && upRes.fileId) {
             return String(upRes.fileId);
           }
@@ -2915,8 +2941,10 @@
           const pulledWork = await pullSettingsJson(`WORK_${key}`).catch(() => null);
           const latestWork = (pulledWork && typeof pulledWork === 'object' && !pulledWork.error) ? pulledWork : (tabletWorkState || {});
           let existingItems = [];
+          const isStaleWorkDay = Boolean(latestWork.localDate && latestWork.localDate !== kstDate);
           const clearedByOtherDevice = Boolean(
-            latestWork.sourceDeviceId && latestWork.sourceDeviceId !== devId && !latestWork.photoBatchId
+            isStaleWorkDay
+            || (latestWork.sourceDeviceId && latestWork.sourceDeviceId !== devId && !latestWork.photoBatchId)
           );
           if (!clearedByOtherDevice) {
             try {
@@ -2968,7 +2996,7 @@
           const nextWork = {
             ...latestWork,
             workSyncVersion: latestWork.workSyncVersion || 1,
-            localDate: latestWork.localDate || kstDate,
+            localDate: kstDate,
             updatedAt: nowMs,
             sourceDeviceId: devId,
             sourceApp: 'super-camera',
@@ -3068,6 +3096,10 @@
 
       window.confirmExitQuit = function() {
         document.getElementById('exitConfirmModal')?.classList.add('hidden');
+        if (isEmbeddedNativeCam() && window.SuperCamBridge && typeof window.SuperCamBridge.closeApp === 'function') {
+          window.SuperCamBridge.closeApp();
+          return;
+        }
         allowWebLeave = true;
         try { history.back(); } catch (e) {}
       };
