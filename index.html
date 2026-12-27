@@ -965,7 +965,7 @@
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:6px;">
           <button type="button" class="btn-icon" onclick="checkCameraOtaManual()" style="font-size:11px; padding:4px 8px;">업데이트</button>
-          <span class="label" style="color:var(--sky);">v2.21</span>
+          <span class="label" style="color:var(--sky);">v2.22</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -3017,6 +3017,30 @@
           let sentCount = 0;
           let finalItems = mergedItems.slice(-WORK_SYNC_MAX_PHOTOS);
 
+          // 전송 시작 예고 (0/N장) 즉시 전달
+          try {
+            const startNow = Date.now();
+            const startWork = {
+              ...latestWork,
+              workSyncVersion: latestWork.workSyncVersion || 1,
+              localDate: kstDate,
+              updatedAt: startNow,
+              sourceDeviceId: devId,
+              sourceApp: 'super-camera',
+              photoMergeMode: 'append',
+              cameraSyncing: {
+                active: true,
+                batchId: newBatchId,
+                done: 0,
+                total,
+                updatedAt: startNow
+              }
+            };
+            await pushSettingsJsonWithRetry(`WORK_${key}`, startWork);
+            latestWork = startWork;
+            tabletWorkState = startWork;
+          } catch (e) {}
+
           for (let i = 0; i < total; i++) {
             const it = rawBatch[i];
             const stepNum = i + 1;
@@ -3088,6 +3112,7 @@
               skippedVideoCount: 0,
               cameraSyncing: {
                 active: isMorePending,
+                batchId: newBatchId,
                 done: stepNum,
                 total,
                 updatedAt: stepNow
@@ -3106,6 +3131,18 @@
           }
         }
       } catch (e) {
+        try {
+          const failNow = Date.now();
+          const baseWork = tabletWorkState || {};
+          await pushSettingsJson(`WORK_${key}`, {
+            ...baseWork,
+            updatedAt: failNow,
+            sourceDeviceId: getDeviceId(),
+            sourceApp: 'super-camera',
+            photoMergeMode: 'append',
+            cameraSyncing: { active: false, done: 0, total: 0, updatedAt: failNow }
+          });
+        } catch (err2) {}
         setSyncPill('err', '동기화 실패');
         setSyncProgress(false, 0, 1, '');
         showToast('전송 실패: ' + (e?.message || '네트워크 확인'));
