@@ -887,6 +887,15 @@
         <button type="button" class="btn-icon" onclick="toggleSettingsPanel(true)" aria-label="설정">⚙</button>
       </div>
     </div>
+    <div id="camSyncProgressBar" class="hidden" style="margin:6px 12px 0; padding:6px 10px; border-radius:10px; background:rgba(15,23,42,0.82); backdrop-filter:blur(6px); border:1px solid rgba(56,189,248,0.4); z-index:20;">
+      <div style="display:flex; align-items:center; justify-content:space-between; font-size:11.5px; font-weight:800; color:#E0F2FE; margin-bottom:4px;">
+        <span id="camSyncProgressText">📤 전송 준비 중...</span>
+        <span id="camSyncProgressPct" style="color:var(--sky);">0%</span>
+      </div>
+      <div style="width:100%; height:4px; background:rgba(255,255,255,0.16); border-radius:999px; overflow:hidden;">
+        <div id="camSyncProgressFill" style="width:0%; height:100%; background:linear-gradient(90deg, #38BDF8, #34D399); border-radius:999px; transition:width 0.25s ease;"></div>
+      </div>
+    </div>
     <div class="cam-record-timer hidden" id="camRecordTimer">● 00:00</div>
 
     <div style="margin-top:auto;">
@@ -956,7 +965,7 @@
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:6px;">
           <button type="button" class="btn-icon" onclick="checkCameraOtaManual()" style="font-size:11px; padding:4px 8px;">업데이트</button>
-          <span class="label" style="color:var(--sky);">v2.19</span>
+          <span class="label" style="color:var(--sky);">v2.20</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -973,6 +982,13 @@
           <input type="checkbox" id="autoSyncToggle" style="width:16px; height:16px; accent-color:var(--green);">
           자동 전송
         </label>
+      </div>
+      <div class="row-between" style="gap:8px;">
+        <span class="label" style="white-space:nowrap;">전송 화질</span>
+        <select id="syncQualitySelect" class="field" style="flex:1; padding:7px 9px; font-size:12px;">
+          <option value="fast">빠른 고화질 (1600px · 추천)</option>
+          <option value="ultra">초고화질 (1920px · 원본급)</option>
+        </select>
       </div>
       <button type="button" class="btn-icon" style="background:var(--blue); border-color:var(--blue); padding:11px 14px; width:100%;" onclick="saveAccountSettings()">설정 저장</button>
 
@@ -1079,6 +1095,7 @@
     const SAVE_FOLDER_STORAGE = 'sb_cam_save_folder';
     const AUTO_SAVE_STORAGE = 'sb_cam_auto_save';
     const AUTO_SYNC_STORAGE = 'sb_cam_auto_sync';
+    const SYNC_QUALITY_STORAGE = 'sb_cam_sync_quality';
     const WM_LOGO_MODE_STORAGE = 'sb_cam_wm_logo_mode';
     const WM_LOGO_DATA_STORAGE = 'sb_cam_wm_logo_data';
     const WM_LOGO_SCALE_STORAGE = 'sb_cam_wm_logo_scale';
@@ -1148,6 +1165,47 @@
       const lbl = document.getElementById('syncPillText');
       if (dot) dot.className = 'dot ' + (state || '');
       if (lbl) lbl.textContent = text || '';
+    }
+
+    let syncProgressHideTimer = null;
+    function setSyncProgress(visible, done, total, label, isDone = false) {
+      const bar = document.getElementById('camSyncProgressBar');
+      const txt = document.getElementById('camSyncProgressText');
+      const pctEl = document.getElementById('camSyncProgressPct');
+      const fill = document.getElementById('camSyncProgressFill');
+      if (!bar) return;
+      if (syncProgressHideTimer) {
+        clearTimeout(syncProgressHideTimer);
+        syncProgressHideTimer = null;
+      }
+      if (!visible) {
+        bar.classList.add('hidden');
+        return;
+      }
+      const safeTotal = Math.max(1, Number(total) || 1);
+      const safeDone = Math.max(0, Math.min(safeTotal, Number(done) || 0));
+      const pct = Math.round((safeDone / safeTotal) * 100);
+      if (txt) txt.textContent = label || '';
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      if (fill) {
+        fill.style.width = `${pct}%`;
+        fill.style.background = isDone
+          ? 'linear-gradient(90deg, #10B981, #34D399)'
+          : 'linear-gradient(90deg, #38BDF8, #34D399)';
+      }
+      bar.classList.remove('hidden');
+      if (isDone) {
+        syncProgressHideTimer = setTimeout(() => {
+          bar.classList.add('hidden');
+        }, 2200);
+      }
+    }
+
+    function getSyncQualityPreset() {
+      const mode = safeGetStorage(SYNC_QUALITY_STORAGE) === 'ultra' ? 'ultra' : 'fast';
+      return mode === 'ultra'
+        ? { mode: 'ultra', maxDim: 1920, quality: 0.92 }
+        : { mode: 'fast', maxDim: 1600, quality: 0.85 };
     }
 
     function checkCameraOtaManual() {
@@ -1379,11 +1437,13 @@
       const folder = (document.getElementById('saveFolderInput')?.value || '').trim() || '수퍼카메라';
       const autoSave = document.getElementById('autoSaveToggle')?.checked !== false;
       const autoSync = document.getElementById('autoSyncToggle')?.checked === true;
+      const syncQuality = document.getElementById('syncQualitySelect')?.value === 'ultra' ? 'ultra' : 'fast';
       safeSetStorage(SL_ID_STORAGE, id);
       safeSetStorage(SL_PW_STORAGE, pw);
       safeSetStorage(SAVE_FOLDER_STORAGE, folder);
       safeSetStorage(AUTO_SAVE_STORAGE, autoSave ? '1' : '0');
       safeSetStorage(AUTO_SYNC_STORAGE, autoSync ? '1' : '0');
+      safeSetStorage(SYNC_QUALITY_STORAGE, syncQuality);
       toggleSettingsPanel(false);
       showToast('설정 저장 완료');
       if (id && pw) pullTabletWorkState();
@@ -2897,49 +2957,20 @@
 
       try {
         while (pendingUploadQueue.length > 0) {
-          const rawBatch = pendingUploadQueue.splice(0, pendingUploadQueue.length);
+          const rawBatch = pendingUploadQueue.splice(0, pendingUploadQueue.length).filter(it => it && it.dataUrl);
+          if (!rawBatch.length) continue;
+          const total = rawBatch.length;
+          const qualityCfg = getSyncQualityPreset();
           const newBatchId = `pb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-          const validBatch = [];
-
-          for (let i = 0; i < rawBatch.length; i++) {
-            const it = rawBatch[i];
-            if (!it || !it.dataUrl) continue;
-            setSyncPill('busy', `고화질 업로드 (${i + 1}/${rawBatch.length})...`);
-            const fileName = it.displayName || `sync_${Date.now()}_${i + 1}.jpg`;
-            let driveFileId = '';
-            try {
-              const hiUrl = await downscaleDataUrlForSync(it.dataUrl, 1920, 0.92);
-              const b64 = (hiUrl || '').split(',')[1] || '';
-              if (b64) {
-                driveFileId = await uploadSinglePhotoToDriveWithRetry(b64, fileName, `WORKIMG_${key}`, newBatchId, i);
-              }
-            } catch (e) {}
-            if (driveFileId) {
-              validBatch.push({
-                target: it.target || 'main',
-                driveFileId,
-                isSummaryShot: Boolean(it.isSummaryShot),
-                displayName: fileName
-              });
-            } else {
-              const liteUrl = await downscaleDataUrlForSync(it.dataUrl, 800, 0.65);
-              validBatch.push({
-                target: it.target || 'main',
-                dataUrl: liteUrl,
-                isSummaryShot: Boolean(it.isSummaryShot),
-                displayName: fileName
-              });
-            }
-          }
-
-          if (!validBatch.length) continue;
-
-          const nowMs = Date.now();
           const devId = getDeviceId();
-          const kstDate = new Date(nowMs + 9 * 3600 * 1000).toISOString().slice(0, 10);
+          const nowInit = Date.now();
+          const kstDate = new Date(nowInit + 9 * 3600 * 1000).toISOString().slice(0, 10);
+
+          setSyncProgress(true, 0, total, `📤 전송 준비 중 (0/${total}장)...`);
+          setSyncPill('busy', `전송 중 (0/${total})`);
 
           const pulledWork = await pullSettingsJson(`WORK_${key}`).catch(() => null);
-          const latestWork = (pulledWork && typeof pulledWork === 'object' && !pulledWork.error) ? pulledWork : (tabletWorkState || {});
+          let latestWork = (pulledWork && typeof pulledWork === 'object' && !pulledWork.error) ? pulledWork : (tabletWorkState || {});
           let existingItems = [];
           const isStaleWorkDay = Boolean(latestWork.localDate && latestWork.localDate !== kstDate);
           const clearedByOtherDevice = Boolean(
@@ -2971,49 +3002,101 @@
             mergedItems.push(entry);
           };
           existingItems.forEach(pushDedup);
-          validBatch.forEach(pushDedup);
 
+          let sentCount = 0;
           let finalItems = mergedItems.slice(-WORK_SYNC_MAX_PHOTOS);
-          while (finalItems.length > 1) {
-            const inlineChars = finalItems.reduce((s, it) => s + (it?.dataUrl ? (it.dataUrl.length + 160) : 0), 0);
-            if (inlineChars <= 148000) break;
-            const dropIdx = finalItems.findIndex(it => it && !it.driveFileId && it.dataUrl);
-            if (dropIdx >= 0) finalItems.splice(dropIdx, 1);
-            else break;
+
+          for (let i = 0; i < total; i++) {
+            const it = rawBatch[i];
+            const stepNum = i + 1;
+            setSyncPill('busy', `전송 중 (${stepNum}/${total})...`);
+            setSyncProgress(true, i, total, `📤 전송 중 (${stepNum}/${total}장)...`);
+
+            const fileName = it.displayName || `sync_${Date.now()}_${stepNum}.jpg`;
+            let driveFileId = '';
+            try {
+              const hiUrl = await downscaleDataUrlForSync(it.dataUrl, qualityCfg.maxDim, qualityCfg.quality);
+              const b64 = (hiUrl || '').split(',')[1] || '';
+              if (b64) {
+                driveFileId = await uploadSinglePhotoToDriveWithRetry(b64, fileName, `WORKIMG_${key}`, newBatchId, i);
+              }
+            } catch (e) {}
+
+            const entry = driveFileId
+              ? {
+                  target: it.target || 'main',
+                  driveFileId,
+                  isSummaryShot: Boolean(it.isSummaryShot),
+                  displayName: fileName
+                }
+              : {
+                  target: it.target || 'main',
+                  dataUrl: await downscaleDataUrlForSync(it.dataUrl, 800, 0.65),
+                  isSummaryShot: Boolean(it.isSummaryShot),
+                  displayName: fileName
+                };
+
+            pushDedup(entry);
+            sentCount++;
+
+            finalItems = mergedItems.slice(-WORK_SYNC_MAX_PHOTOS);
+            while (finalItems.length > 1) {
+              const inlineChars = finalItems.reduce((s, x) => s + (x?.dataUrl ? (x.dataUrl.length + 160) : 0), 0);
+              if (inlineChars <= 148000) break;
+              const dropIdx = finalItems.findIndex(x => x && !x.driveFileId && x.dataUrl);
+              if (dropIdx >= 0) finalItems.splice(dropIdx, 1);
+              else break;
+            }
+
+            const stepNow = Date.now();
+            const stepBatchId = `${newBatchId}_${stepNum}`;
+            const isMorePending = stepNum < total || pendingUploadQueue.length > 0;
+
+            await pushSettingsJson(`WORKIMG_${key}`, {
+              workPhotoBatchId: stepBatchId,
+              updatedAt: stepNow,
+              sourceDeviceId: devId,
+              sourceApp: 'super-camera',
+              photoMergeMode: 'append',
+              items: finalItems,
+              skippedVideoCount: 0,
+              truncatedPhotoCount: Math.max(0, mergedItems.length - finalItems.length)
+            });
+
+            const nextWork = {
+              ...latestWork,
+              workSyncVersion: latestWork.workSyncVersion || 1,
+              localDate: kstDate,
+              updatedAt: stepNow,
+              sourceDeviceId: devId,
+              sourceApp: 'super-camera',
+              photoMergeMode: 'append',
+              photoBatchId: stepBatchId,
+              photoCount: finalItems.length,
+              totalMediaCount: finalItems.length,
+              skippedVideoCount: 0,
+              cameraSyncing: {
+                active: isMorePending,
+                done: stepNum,
+                total,
+                updatedAt: stepNow
+              }
+            };
+            await pushSettingsJson(`WORK_${key}`, nextWork);
+            latestWork = nextWork;
+            tabletWorkState = nextWork;
+            setSyncProgress(true, stepNum, total, isMorePending ? `📤 전송 중 (${stepNum}/${total}장)...` : `✓ ${total}장 전송 완료`, !isMorePending);
           }
 
-          await pushSettingsJson(`WORKIMG_${key}`, {
-            workPhotoBatchId: newBatchId,
-            updatedAt: nowMs,
-            sourceDeviceId: devId,
-            sourceApp: 'super-camera',
-            photoMergeMode: 'append',
-            items: finalItems,
-            skippedVideoCount: 0,
-            truncatedPhotoCount: Math.max(0, mergedItems.length - finalItems.length)
-          });
-
-          const nextWork = {
-            ...latestWork,
-            workSyncVersion: latestWork.workSyncVersion || 1,
-            localDate: kstDate,
-            updatedAt: nowMs,
-            sourceDeviceId: devId,
-            sourceApp: 'super-camera',
-            photoMergeMode: 'append',
-            photoBatchId: newBatchId,
-            photoCount: finalItems.length,
-            totalMediaCount: finalItems.length,
-            skippedVideoCount: 0
-          };
-          await pushSettingsJson(`WORK_${key}`, nextWork);
-          tabletWorkState = nextWork;
-          refreshLocPreview();
-          setSyncPill('ok', `✓ 동기화 · ${finalItems.length}장`);
-          showToast(`✓ 태블릿 수퍼슬랙 전송 완료 (+${validBatch.length}장 · 총 ${finalItems.length}장)`);
+          if (sentCount > 0) {
+            refreshLocPreview();
+            setSyncPill('ok', `✓ 동기화 · ${finalItems.length}장`);
+            showToast(`✓ 태블릿 수퍼슬랙 전송 완료 (+${sentCount}장 · 총 ${finalItems.length}장)`);
+          }
         }
       } catch (e) {
         setSyncPill('err', '동기화 실패');
+        setSyncProgress(false, 0, 1, '');
         showToast('전송 실패: ' + (e?.message || '네트워크 확인'));
       } finally {
         isFlushingQueue = false;
@@ -3038,11 +3121,13 @@
       const folderEl = document.getElementById('saveFolderInput');
       const autoSaveEl = document.getElementById('autoSaveToggle');
       const autoSyncEl = document.getElementById('autoSyncToggle');
+      const syncQualityEl = document.getElementById('syncQualitySelect');
       if (idEl) idEl.value = savedId;
       if (pwEl) pwEl.value = savedPw;
       if (folderEl) folderEl.value = savedFolder;
       if (autoSaveEl) autoSaveEl.checked = autoSave;
       if (autoSyncEl) autoSyncEl.checked = autoSync;
+      if (syncQualityEl) syncQualityEl.value = getSyncQualityPreset().mode;
 
       toggleSettingsPanel(false);
       syncWmSettingsToInputs();
