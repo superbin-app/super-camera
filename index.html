@@ -965,7 +965,7 @@
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:6px;">
           <button type="button" class="btn-icon" onclick="checkCameraOtaManual()" style="font-size:11px; padding:4px 8px;">업데이트</button>
-          <span class="label" style="color:var(--sky);">v2.20</span>
+          <span class="label" style="color:var(--sky);">v2.21</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1510,11 +1510,22 @@
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action: 'push_settings', syncKey, settings: settingsObj })
-      }, 20000);
+      }, 28000);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json().catch(() => ({}));
       if (data && data.error) throw new Error(data.message || data.error);
       return data;
+    }
+
+    async function pushSettingsJsonWithRetry(syncKey, settingsObj) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          return await pushSettingsJson(syncKey, settingsObj);
+        } catch (err) {
+          if (attempt === 1) throw err;
+          await new Promise(res => setTimeout(res, 600));
+        }
+      }
     }
 
     let isPullingTabletState = false;
@@ -3052,7 +3063,7 @@
             const stepBatchId = `${newBatchId}_${stepNum}`;
             const isMorePending = stepNum < total || pendingUploadQueue.length > 0;
 
-            await pushSettingsJson(`WORKIMG_${key}`, {
+            await pushSettingsJsonWithRetry(`WORKIMG_${key}`, {
               workPhotoBatchId: stepBatchId,
               updatedAt: stepNow,
               sourceDeviceId: devId,
@@ -3082,7 +3093,7 @@
                 updatedAt: stepNow
               }
             };
-            await pushSettingsJson(`WORK_${key}`, nextWork);
+            await pushSettingsJsonWithRetry(`WORK_${key}`, nextWork);
             latestWork = nextWork;
             tabletWorkState = nextWork;
             setSyncProgress(true, stepNum, total, isMorePending ? `📤 전송 중 (${stepNum}/${total}장)...` : `✓ ${total}장 전송 완료`, !isMorePending);
