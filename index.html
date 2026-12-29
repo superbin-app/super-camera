@@ -4,10 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="수퍼카메라">
   <meta name="theme-color" content="#0F172A">
   <title>수퍼카메라</title>
+  <link rel="manifest" href="./manifest.json">
   <script>
     try {
       if (window.SuperCamBridge && typeof window.SuperCamBridge.isEmbeddedNativeCamera === 'function' && window.SuperCamBridge.isEmbeddedNativeCamera()) {
@@ -16,7 +18,7 @@
     } catch (e) {}
   </script>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230F172A'/%3E%3Crect x='14' y='34' width='100' height='70' rx='16' fill='%2310B981'/%3E%3Cpath d='M44 34 L52 20 H76 L84 34 Z' fill='%2310B981'/%3E%3Ccircle cx='64' cy='69' r='22' fill='%230F172A'/%3E%3Ccircle cx='64' cy='69' r='14' fill='%2334D399'/%3E%3Ccircle cx='96' cy='48' r='5' fill='%230F172A'/%3E%3C/svg%3E">
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230F172A'/%3E%3Crect x='14' y='34' width='100' height='70' rx='16' fill='%2310B981'/%3E%3Cpath d='M44 34 L52 20 H76 L84 34 Z' fill='%2310B981'/%3E%3Ccircle cx='64' cy='69' r='22' fill='%230F172A'/%3E%3Ccircle cx='64' cy='69' r='14' fill='%2334D399'/%3E%3Ccircle cx='96' cy='48' r='5' fill='%230F172A'/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <style>
     :root {
       --bg: #0F172A;
@@ -871,8 +873,21 @@
     <div class="cam-web-focus-ring hidden" id="camWebFocusRing"></div>
     <div class="cam-flash" id="camFlash"></div>
 
-    <div class="cam-tap-start hidden" id="camTapStart">
+    <div id="inAppBrowserBanner" class="hidden" style="position:absolute; top:calc(env(safe-area-inset-top, 10px) + 52px); left:10px; right:10px; z-index:25; background:rgba(127,29,29,0.94); border:1px solid #F87171; border-radius:10px; padding:9px 11px; font-size:12px; line-height:1.45; color:#FEF2F2; box-shadow:0 4px 14px rgba(0,0,0,0.45);">
+      <div id="inAppBrowserMsg" style="font-weight:700;">⚠️ 카톡 인앱 브라우저에서는 카메라 권한이 매번 초기화됩니다. Safari 또는 Chrome에서 열어 주세요.</div>
+      <div style="display:flex; gap:6px; margin-top:6px;">
+        <button type="button" id="openExternalBrowserBtn" class="btn-icon hidden" onclick="openInExternalBrowser()" style="background:#EF4444; border-color:#FCA5A5; color:#FFFFFF; padding:5px 10px; font-size:11.5px;">외부 브라우저로 열기</button>
+        <button type="button" class="btn-icon" onclick="copyCameraWebUrl()" style="padding:5px 10px; font-size:11.5px;">주소 복사</button>
+        <button type="button" class="btn-icon" onclick="document.getElementById('inAppBrowserBanner').classList.add('hidden')" style="margin-left:auto; padding:5px 8px; font-size:11.5px;">닫기</button>
+      </div>
+    </div>
+
+    <div class="cam-tap-start hidden" id="camTapStart" style="flex-direction:column; gap:10px; padding:0 18px;">
       <button type="button" class="cam-tap-btn" onclick="openBuiltInCamera()">📷 터치하여 카메라 켜기</button>
+      <div id="camPermTipBox" style="max-width:340px; background:rgba(15,23,42,0.88); border:1px solid rgba(56,189,248,0.4); border-radius:10px; padding:9px 12px; font-size:11.5px; line-height:1.45; color:#E2E8F0; text-align:left;">
+        <div style="font-weight:800; color:#38BDF8; margin-bottom:3px;">💡 다음부터 권한 승인 없이 바로 켜는 법</div>
+        <div id="camPermTipText">• <b>아이폰(Safari)</b>: 주소창 왼쪽 <b>[가가/설정] → [웹사이트 설정] → 카메라 [허용]</b> 변경 후 <b>[공유 → 홈 화면에 추가]</b><br>• <b>안드로이드(Chrome)</b>: 권한 창에서 <b>[사이트 방문 시 허용]</b> 선택</div>
+      </div>
     </div>
 
     <div class="cam-top">
@@ -965,22 +980,26 @@
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:6px;">
           <button type="button" class="btn-icon" onclick="checkCameraOtaManual()" style="font-size:11px; padding:4px 8px;">업데이트</button>
-          <span class="label" style="color:var(--sky);">v2.22</span>
+          <span class="label" style="color:var(--sky);">v2.23</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
       <span class="label">수퍼링크 계정 (선택 · 수퍼슬랙 전송 시에만 필요)</span>
       <input type="text" id="slIdInput" class="field" placeholder="수퍼링크 아이디 (선택)" autocomplete="username">
       <input type="password" id="slPwInput" class="field" placeholder="수퍼링크 비밀번호 (선택)" autocomplete="current-password">
-      <div class="row-between" style="gap:8px; margin-top:2px;">
-        <input type="text" id="saveFolderInput" class="field" style="flex:1;" placeholder="저장 폴더명 (예: 수퍼카메라)">
-        <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer;">
+      <div class="row-between" style="gap:6px; margin-top:2px; flex-wrap:wrap;">
+        <input type="text" id="saveFolderInput" class="field" style="flex:1; min-width:130px;" placeholder="저장 폴더명 (예: 수퍼카메라)">
+        <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer;">
           <input type="checkbox" id="autoSaveToggle" checked style="width:16px; height:16px; accent-color:var(--sky);">
           자동 저장
         </label>
-        <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer;">
+        <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer;">
           <input type="checkbox" id="autoSyncToggle" style="width:16px; height:16px; accent-color:var(--green);">
           자동 전송
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer;">
+          <input type="checkbox" id="gpsAddrToggle" onchange="onGpsAddrToggleChanged(this.checked)" style="width:16px; height:16px; accent-color:var(--amber);">
+          GPS 주소
         </label>
       </div>
       <div class="row-between" style="gap:8px;">
@@ -1070,6 +1089,16 @@
           <button type="button" class="btn-icon" onclick="resetWmLogoPos()" style="font-size:11px; padding:4px 8px;">기본 위치(왼쪽 위)</button>
         </div>
         <canvas id="wmPreviewCanvas" width="480" height="240" style="width:100%; height:auto; border-radius:10px; border:1px solid var(--border); background:#1E293B; touch-action:none; cursor:grab;"></canvas>
+
+        <details id="iosGuideDetails" style="background:rgba(15,23,42,0.65); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:11.5px; line-height:1.5; color:#CBD5E1;">
+          <summary style="cursor:pointer; font-weight:800; color:var(--sky);">📖 아이폰(Safari) 권한 고정 · 홈 화면 앱 추가 안내</summary>
+          <div style="margin-top:6px; display:flex; flex-direction:column; gap:4px;">
+            <div>1. 카카오톡 채팅방 내부 브라우저가 아닌 <b>Safari 앱</b>으로 접속합니다.</div>
+            <div>2. 주소창 왼쪽 <b>[가가]</b>(또는 페이지 설정 아이콘) → <b>[웹사이트 설정]</b>을 누릅니다.</div>
+            <div>3. <b>카메라</b>(동영상 사용 시 <b>마이크</b> 포함)를 <code>묻기</code> → <b><code>허용</code></b>으로 바꾸면 매번 묻지 않습니다.</div>
+            <div>4. 하단 <b>[공유(↑)] → [홈 화면에 추가]</b>를 누르면 바탕화면에서 일반 카메라 앱처럼 바로 실행됩니다.</div>
+          </div>
+        </details>
       </div>
     </div>
   </div>
@@ -1095,6 +1124,7 @@
     const SAVE_FOLDER_STORAGE = 'sb_cam_save_folder';
     const AUTO_SAVE_STORAGE = 'sb_cam_auto_save';
     const AUTO_SYNC_STORAGE = 'sb_cam_auto_sync';
+    const GPS_ADDR_STORAGE = 'sb_cam_use_gps_addr';
     const SYNC_QUALITY_STORAGE = 'sb_cam_sync_quality';
     const WM_LOGO_MODE_STORAGE = 'sb_cam_wm_logo_mode';
     const WM_LOGO_DATA_STORAGE = 'sb_cam_wm_logo_data';
@@ -1437,13 +1467,17 @@
       const folder = (document.getElementById('saveFolderInput')?.value || '').trim() || '수퍼카메라';
       const autoSave = document.getElementById('autoSaveToggle')?.checked !== false;
       const autoSync = document.getElementById('autoSyncToggle')?.checked === true;
+      const useGpsAddr = document.getElementById('gpsAddrToggle')?.checked === true;
       const syncQuality = document.getElementById('syncQualitySelect')?.value === 'ultra' ? 'ultra' : 'fast';
       safeSetStorage(SL_ID_STORAGE, id);
       safeSetStorage(SL_PW_STORAGE, pw);
       safeSetStorage(SAVE_FOLDER_STORAGE, folder);
       safeSetStorage(AUTO_SAVE_STORAGE, autoSave ? '1' : '0');
       safeSetStorage(AUTO_SYNC_STORAGE, autoSync ? '1' : '0');
+      safeSetStorage(GPS_ADDR_STORAGE, useGpsAddr ? '1' : '0');
       safeSetStorage(SYNC_QUALITY_STORAGE, syncQuality);
+      if (useGpsAddr && !gpsRoadAddress) prefetchGpsAddressQuietly(true);
+      refreshLocPreview();
       toggleSettingsPanel(false);
       showToast('설정 저장 완료');
       if (id && pw) pullTabletWorkState();
@@ -1462,6 +1496,59 @@
       return safeGetStorage(AUTO_SYNC_STORAGE) === '1';
     }
 
+    function isGpsAddrEnabled() {
+      const v = safeGetStorage(GPS_ADDR_STORAGE);
+      if (v === '1') return true;
+      if (v === '0') return false;
+      return isEmbeddedNativeCam();
+    }
+
+    function onGpsAddrToggleChanged(checked) {
+      safeSetStorage(GPS_ADDR_STORAGE, checked ? '1' : '0');
+      if (checked) {
+        prefetchGpsAddressQuietly(true);
+        showToast('📍 GPS 위치 주소 표시 켜짐');
+      } else {
+        refreshLocPreview();
+        showToast('GPS 위치 권한 요청 꺼짐 (수퍼슬랙 연동 주소는 유지)');
+      }
+    }
+
+    function isInAppWebView() {
+      if (isEmbeddedNativeCam()) return false;
+      const ua = navigator.userAgent || '';
+      return /KAKAOTALK|Instagram|NAVER\(inapp|FBAN|FBAV|Line\//i.test(ua);
+    }
+
+    function openInExternalBrowser() {
+      const targetUrl = window.location.href;
+      const ua = navigator.userAgent || '';
+      if (/KAKAOTALK/i.test(ua) && isIosDevice()) {
+        window.location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(targetUrl);
+        return;
+      }
+      if (/Android/i.test(ua)) {
+        const clean = targetUrl.replace(/^https?:\/\//i, '');
+        window.location.href = 'intent://' + clean + '#Intent;scheme=https;package=com.android.chrome;end';
+        return;
+      }
+      copyCameraWebUrl();
+    }
+
+    function copyCameraWebUrl() {
+      const url = 'https://superbin-app.github.io/super-camera/';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => showToast('✓ 주소 복사 완료 — Safari/Chrome 주소창에 붙여넣어 주세요')).catch(() => {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast('✓ 주소 복사 완료 — Safari/Chrome에 붙여넣어 주세요'); } catch (e) {}
+        ta.remove();
+      }
+    }
+
     function isIosDevice() {
       return /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
         (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1472,7 +1559,9 @@
     }
 
     function getSyncedRoadAddr() {
-      return String(tabletWorkState?.draft?.addr || tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress;
+      const synced = String(tabletWorkState?.draft?.addr || tabletWorkState?.roadAddress || '').trim();
+      if (synced) return synced;
+      return isGpsAddrEnabled() ? gpsRoadAddress : '';
     }
 
     function refreshLocPreview() {
@@ -1558,7 +1647,8 @@
       }
     }
 
-    function prefetchGpsAddressQuietly() {
+    function prefetchGpsAddressQuietly(force) {
+      if (!force && !isGpsAddrEnabled()) return;
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(async (pos) => {
         try {
@@ -3164,23 +3254,42 @@
       const savedFolder = getSaveFolderName();
       const autoSave = isAutoSaveEnabled();
       const autoSync = isAutoSyncEnabled();
+      const useGpsAddr = isGpsAddrEnabled();
       const idEl = document.getElementById('slIdInput');
       const pwEl = document.getElementById('slPwInput');
       const folderEl = document.getElementById('saveFolderInput');
       const autoSaveEl = document.getElementById('autoSaveToggle');
       const autoSyncEl = document.getElementById('autoSyncToggle');
+      const gpsAddrEl = document.getElementById('gpsAddrToggle');
       const syncQualityEl = document.getElementById('syncQualitySelect');
       if (idEl) idEl.value = savedId;
       if (pwEl) pwEl.value = savedPw;
       if (folderEl) folderEl.value = savedFolder;
       if (autoSaveEl) autoSaveEl.checked = autoSave;
       if (autoSyncEl) autoSyncEl.checked = autoSync;
+      if (gpsAddrEl) gpsAddrEl.checked = useGpsAddr;
       if (syncQualityEl) syncQualityEl.value = getSyncQualityPreset().mode;
+
+      if (isInAppWebView()) {
+        const banner = document.getElementById('inAppBrowserBanner');
+        const extBtn = document.getElementById('openExternalBrowserBtn');
+        const msgEl = document.getElementById('inAppBrowserMsg');
+        if (banner) banner.classList.remove('hidden');
+        if (extBtn && (/Android/i.test(navigator.userAgent || '') || /KAKAOTALK/i.test(navigator.userAgent || ''))) {
+          extBtn.classList.remove('hidden');
+          extBtn.textContent = isIosDevice() ? 'Safari로 열기' : 'Chrome으로 열기';
+        }
+        if (msgEl && isIosDevice()) {
+          msgEl.textContent = '⚠️ 카톡 내부 브라우저에서는 카메라 권한이 매번 초기화됩니다. 아래 [Safari로 열기]를 눌러 접속해 주세요.';
+        }
+      }
 
       toggleSettingsPanel(false);
       syncWmSettingsToInputs();
       loadAllGalleryFromDb();
-      prefetchGpsAddressQuietly();
+      if (useGpsAddr) {
+        prefetchGpsAddressQuietly(true);
+      }
       if (savedId && savedPw) {
         pullTabletWorkState();
       } else {
