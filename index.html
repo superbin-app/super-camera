@@ -987,7 +987,7 @@
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:6px;">
           <button type="button" class="btn-icon" onclick="checkCameraOtaManual()" style="font-size:11px; padding:4px 8px;">업데이트</button>
-          <span class="label" style="color:var(--sky);">v2.25</span>
+          <span class="label" style="color:var(--sky);">v2.26</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1274,7 +1274,15 @@
         }
       } catch (e) {}
       txt.innerText = verLabel ? `필수 앱 업데이트 v${verLabel} (APK 설치 필요)` : '필수 앱 업데이트 (APK 설치 필요)';
+      btn.disabled = false;
+      btn.innerText = '바로 설치';
       btn.onclick = () => {
+        if (window.SuperCamBridge && typeof window.SuperCamBridge.downloadAndInstallApkAsync === 'function' && targetUrl.indexOf('drive.usercontent.google.com/download') >= 0) {
+          btn.disabled = true;
+          btn.innerText = '다운로드 중...';
+          window.SuperCamBridge.downloadAndInstallApkAsync(targetUrl, verLabel);
+          return;
+        }
         if (window.SuperCamBridge && typeof window.SuperCamBridge.openExternalUrl === 'function') {
           window.SuperCamBridge.openExternalUrl(targetUrl);
         } else {
@@ -1283,6 +1291,30 @@
       };
       banner.style.display = 'flex';
     }
+
+    window.__onApkInstallProgress = function (rawRes) {
+      let res = rawRes;
+      if (typeof rawRes === 'string') {
+        try { res = JSON.parse(rawRes); } catch (e) { res = {}; }
+      }
+      res = res || {};
+      const btn = document.getElementById('apkUpdateInstallBtn');
+      const txt = document.getElementById('apkUpdateBannerText');
+      if (res.status === 'downloading') {
+        if (btn) { btn.disabled = true; btn.innerText = `${res.pct || 0}%`; }
+        if (txt && res.message) txt.innerText = res.message;
+      } else if (res.status === 'permission_required') {
+        if (btn) { btn.disabled = false; btn.innerText = '권한 후 설치'; }
+        if (txt && res.message) txt.innerText = res.message;
+      } else if (res.status === 'installing') {
+        if (btn) { btn.disabled = false; btn.innerText = '바로 설치'; }
+        if (txt && res.message) txt.innerText = res.message;
+      } else if (res.status === 'error') {
+        if (btn) { btn.disabled = false; btn.innerText = '다시 시도'; }
+        if (txt && res.message) txt.innerText = res.message;
+        if (typeof showToast === 'function') showToast(res.message || '설치 파일 다운로드 실패');
+      }
+    };
 
     window.onOtaCheckResult = function (rawJson) {
       try {
