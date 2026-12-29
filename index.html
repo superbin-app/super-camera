@@ -902,6 +902,13 @@
         <button type="button" class="btn-icon" onclick="toggleSettingsPanel(true)" aria-label="설정">⚙</button>
       </div>
     </div>
+    <div id="apkUpdateBanner" style="display:none; margin:6px 12px 0; padding:7px 10px; border-radius:10px; background:rgba(30,58,138,0.92); border:1px solid rgba(147,197,253,0.6); z-index:22; align-items:center; justify-content:space-between; gap:8px; font-size:12px; font-weight:800; color:#EFF6FF;">
+      <span id="apkUpdateBannerText">필수 앱 업데이트 (APK 설치 필요)</span>
+      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+        <button type="button" id="apkUpdateInstallBtn" style="background:#0284C7; color:#fff; border:none; border-radius:7px; padding:5px 10px; font-size:11.5px; font-weight:800; cursor:pointer;">바로 설치</button>
+        <button type="button" onclick="document.getElementById('apkUpdateBanner').style.display='none'" style="background:transparent; border:none; color:#BFDBFE; font-size:14px; font-weight:800; cursor:pointer; padding:2px 4px;">✕</button>
+      </div>
+    </div>
     <div id="camSyncProgressBar" class="hidden" style="margin:6px 12px 0; padding:6px 10px; border-radius:10px; background:rgba(15,23,42,0.82); backdrop-filter:blur(6px); border:1px solid rgba(56,189,248,0.4); z-index:20;">
       <div style="display:flex; align-items:center; justify-content:space-between; font-size:11.5px; font-weight:800; color:#E0F2FE; margin-bottom:4px;">
         <span id="camSyncProgressText">📤 전송 준비 중...</span>
@@ -980,7 +987,7 @@
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:6px;">
           <button type="button" class="btn-icon" onclick="checkCameraOtaManual()" style="font-size:11px; padding:4px 8px;">업데이트</button>
-          <span class="label" style="color:var(--sky);">v2.24</span>
+          <span class="label" style="color:var(--sky);">v2.25</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1247,10 +1254,50 @@
       }
     }
 
+    async function showRequiredApkUpdateBannerAsync(requiredVer) {
+      const banner = document.getElementById('apkUpdateBanner');
+      const txt = document.getElementById('apkUpdateBannerText');
+      const btn = document.getElementById('apkUpdateInstallBtn');
+      if (!banner || !txt || !btn) return;
+      const fallbackUrl = 'https://script.google.com/macros/s/AKfycbznFa2yTFaPpyhRhdKsWBcityrNR2AVKrw1s1k1zlZSCCfGcdbD5VyfhyLCfITJDbvi/exec?page=download';
+      let verLabel = String(requiredVer || '').trim();
+      let targetUrl = fallbackUrl;
+      try {
+        const res = await fetch('https://script.google.com/macros/s/AKfycbznFa2yTFaPpyhRhdKsWBcityrNR2AVKrw1s1k1zlZSCCfGcdbD5VyfhyLCfITJDbvi/exec?action=getApkReleases&t=' + Date.now());
+        if (res.ok) {
+          const data = await res.json();
+          const found = (data && Array.isArray(data.apps)) ? data.apps.find(a => a.appId === 'super-camera') : null;
+          if (found) {
+            if (found.version) verLabel = String(found.version).trim();
+            if (found.downloadUrl) targetUrl = String(found.downloadUrl).trim();
+          }
+        }
+      } catch (e) {}
+      txt.innerText = verLabel ? `필수 앱 업데이트 v${verLabel} (APK 설치 필요)` : '필수 앱 업데이트 (APK 설치 필요)';
+      btn.onclick = () => {
+        if (window.SuperCamBridge && typeof window.SuperCamBridge.openExternalUrl === 'function') {
+          window.SuperCamBridge.openExternalUrl(targetUrl);
+        } else {
+          window.open(targetUrl, '_blank');
+        }
+      };
+      banner.style.display = 'flex';
+    }
+
     window.onOtaCheckResult = function (rawJson) {
       try {
         const res = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
-        if (res && res.message) showToast(res.message);
+        if (!res) return;
+        const banner = document.getElementById('apkUpdateBanner');
+        if (res.status === 'needs_apk') {
+          showRequiredApkUpdateBannerAsync(res.version);
+          if (res.message) showToast(res.message);
+          return;
+        }
+        if ((res.status === 'updated' || res.status === 'updated_bg' || res.status === 'up_to_date') && banner) {
+          banner.style.display = 'none';
+        }
+        if (res.message) showToast(res.message);
       } catch (e) {}
     };
 
