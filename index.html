@@ -987,7 +987,7 @@
         <span style="font-size:15px; font-weight:800;">⚙ 수퍼카메라 설정</span>
         <div style="display:flex; align-items:center; gap:6px;">
           <button type="button" class="btn-icon" onclick="checkCameraOtaManual()" style="font-size:11px; padding:4px 8px;">업데이트</button>
-          <span class="label" style="color:var(--sky);">v2.26</span>
+          <span class="label" style="color:var(--sky);">v2.27</span>
           <button type="button" class="btn-icon" onclick="toggleSettingsPanel(false)">✕</button>
         </div>
       </div>
@@ -1153,6 +1153,19 @@
 
     let tabletWorkState = null;
     let gpsRoadAddress = '';
+    let gpsAddrLat = null;
+    let gpsAddrLon = null;
+    let gpsLastFixAt = 0;
+    let gpsWatchId = null;
+    let gpsRefreshTimer = null;
+    let gpsThrottleTimer = null;
+    let gpsGeocodeSeq = 0;
+    let gpsLastGeocodeReqAt = 0;
+    let gpsFixing = false;
+    const GPS_MOVE_CLEAR_METERS = 30;
+    const GPS_REGEOCODE_METERS = 20;
+    const GPS_STALE_MAX_MS = 5 * 60 * 1000;
+    const GPS_RESUME_CLEAR_MS = 90 * 1000;
     let toastTimer = null;
     const recentThumbs = [];
     const pendingUploadQueue = [];
@@ -1489,7 +1502,7 @@
       ctx.fillRect(0, 0, w, h);
       drawWatermarkOnCtx(ctx, w, h, {
         startLoc: getSyncedStartLoc() || '수퍼빈 현장 거점',
-        roadAddress: getSyncedRoadAddr() || '경기도 성남시 분당구'
+        roadAddress: isGpsAddrEnabled() ? (getSyncedRoadAddr() || '경기도 성남시 분당구') : ''
       });
     }
 
@@ -1555,7 +1568,8 @@
       safeSetStorage(AUTO_SYNC_STORAGE, autoSync ? '1' : '0');
       safeSetStorage(GPS_ADDR_STORAGE, useGpsAddr ? '1' : '0');
       safeSetStorage(SYNC_QUALITY_STORAGE, syncQuality);
-      if (useGpsAddr && !gpsRoadAddress) prefetchGpsAddressQuietly(true);
+      if (useGpsAddr) startGpsTracking(!gpsRoadAddress);
+      else stopGpsTracking();
       refreshLocPreview();
       toggleSettingsPanel(false);
       showToast('설정 저장 완료');
@@ -1585,11 +1599,13 @@
     function onGpsAddrToggleChanged(checked) {
       safeSetStorage(GPS_ADDR_STORAGE, checked ? '1' : '0');
       if (checked) {
-        prefetchGpsAddressQuietly(true);
-        showToast('📍 GPS 위치 주소 표시 켜짐');
+        startGpsTracking(true);
+        renderWmPreview();
+        showToast('📍 기기 실시간 GPS 주소 표시 켜짐');
       } else {
-        refreshLocPreview();
-        showToast('GPS 위치 권한 요청 꺼짐 (수퍼슬랙 연동 주소는 유지)');
+        stopGpsTracking();
+        renderWmPreview();
+        showToast('GPS 주소 표시 꺼짐');
       }
     }
 
@@ -1638,9 +1654,10 @@
     }
 
     function getSyncedRoadAddr() {
-      const synced = String(tabletWorkState?.draft?.addr || tabletWorkState?.roadAddress || '').trim();
-      if (synced) return synced;
-      return isGpsAddrEnabled() ? gpsRoadAddress : '';
+      if (!isGpsAddrEnabled()) return '';
+      if (!gpsRoadAddress || !gpsLastFixAt) return '';
+      if ((Date.now() - gpsLastFixAt) > GPS_STALE_MAX_MS) return '';
+      return gpsRoadAddress;
     }
 
     function refreshLocPreview() {
@@ -1648,7 +1665,7 @@
       const roadAddr = getSyncedRoadAddr();
       const locEl = document.getElementById('camLocLabel');
       if (locEl) {
-        locEl.textContent = startLoc || roadAddr || '수퍼카메라';
+        locEl.textContent = startLoc || roadAddr || (isGpsAddrEnabled() && gpsFixing ? '📍 위치 확인 중...' : '수퍼카메라');
       }
     }
 
@@ -1726,28 +1743,194 @@
       }
     }
 
-    function prefetchGpsAddressQuietly(force) {
-      if (!force && !isGpsAddrEnabled()) return;
-      if (!navigator.geolocation) return;
-      navigator.geolocation.getCurrentPosition(async (pos) => {
+    function calcGpsDistanceMeters(lat1, lon1, lat2, lon2) {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
+
+    function formatKoreanAddressFromNominatim(j) {
+      if (!j || typeof j !== 'object') return '';
+      const a = j.address || {};
+      const city = (a.city || a.province || a.state || '').trim();
+      const district = (a.borough || a.county || '').trim();
+      const dong = (a.suburb || a.town || a.village || a.quarter || a.neighbourhood || '').trim();
+      const road = (a.road || a.pedestrian || '').trim();
+      const houseNumber = (a.house_number || '').trim();
+      const rawParts = [city, district, (!road ? dong : ''), road, houseNumber].filter(Boolean);
+      const deduped = [];
+      for (let i = 0; i < rawParts.length; i++) {
+        if (!deduped.includes(rawParts[i])) deduped.push(rawParts[i]);
+      }
+      if (road && deduped.length) return deduped.join(' ').trim();
+      if (deduped.length) return deduped.join(' ').trim();
+      const fallbackParts = String(j.display_name || '').split(',').map(s => s.trim()).filter(Boolean).filter(s => !/^\d{5}$/.test(s) && s !== '대한민국');
+      if (!fallbackParts.length) return '';
+      return fallbackParts.reverse().slice(0, 4).join(' ').trim();
+    }
+
+    async function reverseGeocodeCoords(lat, lon, isRetry = false) {
+      if (!isGpsAddrEnabled()) return;
+      const reqSeq = ++gpsGeocodeSeq;
+      gpsLastGeocodeReqAt = Date.now();
+      try {
+        const geoUrl = ['https:', '', `nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&zoom=18&addressdetails=1&accept-language=ko`].join('/');
+        const r = await fetchWithTimeout(geoUrl, { method: 'GET', cache: 'no-store' }, 6000);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        if (reqSeq !== gpsGeocodeSeq || !isGpsAddrEnabled()) return;
+        const addr = formatKoreanAddressFromNominatim(j);
+        gpsRoadAddress = addr || '';
+        gpsAddrLat = addr ? lat : null;
+        gpsAddrLon = addr ? lon : null;
+        gpsLastFixAt = addr ? Date.now() : 0;
+        gpsFixing = false;
+        refreshLocPreview();
+        const sp = document.getElementById('settingsPanel');
+        if (sp && !sp.classList.contains('hidden')) renderWmPreview();
+      } catch (e) {
+        if (reqSeq !== gpsGeocodeSeq || !isGpsAddrEnabled()) return;
+        if (!isRetry) {
+          setTimeout(() => {
+            if (reqSeq === gpsGeocodeSeq && isGpsAddrEnabled()) {
+              reverseGeocodeCoords(lat, lon, true);
+            }
+          }, 1200);
+          return;
+        }
+        gpsFixing = false;
+        if (!gpsLastFixAt || (Date.now() - gpsLastFixAt) > GPS_STALE_MAX_MS) {
+          gpsRoadAddress = '';
+          gpsAddrLat = null;
+          gpsAddrLon = null;
+          gpsLastFixAt = 0;
+        }
+        refreshLocPreview();
+      }
+    }
+
+    function scheduleReverseGeocode(lat, lon) {
+      if (!isGpsAddrEnabled()) return;
+      if (gpsThrottleTimer) {
+        clearTimeout(gpsThrottleTimer);
+        gpsThrottleTimer = null;
+      }
+      const elapsed = Date.now() - gpsLastGeocodeReqAt;
+      if (elapsed >= 1100) {
+        reverseGeocodeCoords(lat, lon, false);
+      } else {
+        gpsThrottleTimer = setTimeout(() => {
+          gpsThrottleTimer = null;
+          reverseGeocodeCoords(lat, lon, false);
+        }, 1100 - elapsed);
+      }
+    }
+
+    function handleGpsPosition(pos) {
+      if (!isGpsAddrEnabled() || !pos || !pos.coords) return;
+      const lat = Number(pos.coords.latitude);
+      const lon = Number(pos.coords.longitude);
+      if (!isFinite(lat) || !isFinite(lon)) return;
+      const acc = Number(pos.coords.accuracy);
+      if (isFinite(acc) && acc > 800 && gpsLastFixAt > 0 && (Date.now() - gpsLastFixAt) < 60000) {
+        return;
+      }
+      if (gpsAddrLat !== null && gpsAddrLon !== null) {
+        const dist = calcGpsDistanceMeters(gpsAddrLat, gpsAddrLon, lat, lon);
+        if (dist >= GPS_MOVE_CLEAR_METERS) {
+          gpsRoadAddress = '';
+          gpsFixing = true;
+          refreshLocPreview();
+        } else if (gpsRoadAddress && dist < GPS_REGEOCODE_METERS) {
+          gpsLastFixAt = Date.now();
+          gpsFixing = false;
+          refreshLocPreview();
+          return;
+        }
+      }
+      scheduleReverseGeocode(lat, lon);
+    }
+
+    function handleGpsError(err) {
+      gpsFixing = false;
+      const isPermOrUnavailable = Boolean(err && (err.code === 1 || err.code === 2));
+      if (isPermOrUnavailable || !gpsLastFixAt || (Date.now() - gpsLastFixAt) > GPS_STALE_MAX_MS) {
+        gpsRoadAddress = '';
+        gpsAddrLat = null;
+        gpsAddrLon = null;
+        gpsLastFixAt = 0;
+      }
+      refreshLocPreview();
+    }
+
+    function requestFreshGpsOnce() {
+      if (!isGpsAddrEnabled() || !navigator.geolocation) return;
+      try {
+        navigator.geolocation.getCurrentPosition(handleGpsPosition, handleGpsError, {
+          enableHighAccuracy: true,
+          timeout: 8000,
+          maximumAge: 0
+        });
+      } catch (e) {}
+    }
+
+    function startGpsTracking(immediate = true) {
+      if (!isGpsAddrEnabled() || !navigator.geolocation) return;
+      if (!gpsRoadAddress) {
+        gpsFixing = true;
+        refreshLocPreview();
+      }
+      if (immediate) requestFreshGpsOnce();
+      if (gpsWatchId === null) {
         try {
-          const geoUrl = ['https:', '', 'nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + pos.coords.latitude + '&lon=' + pos.coords.longitude + '&accept-language=ko'].join('/');
-          const r = await fetch(geoUrl);
-          const j = await r.json();
-          const a = j?.address || {};
-          const parts = [
-            a.city || a.province || a.state || '',
-            a.borough || a.county || a.suburb || '',
-            a.road || a.pedestrian || '',
-            a.house_number || ''
-          ].filter(Boolean);
-          const addr = parts.join(' ').trim() || (j?.display_name || '').split(',').slice(0, 3).join(' ').trim();
-          if (addr) {
-            gpsRoadAddress = addr;
-            refreshLocPreview();
-          }
+          gpsWatchId = navigator.geolocation.watchPosition(handleGpsPosition, handleGpsError, {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 0
+          });
         } catch (e) {}
-      }, () => {}, { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 });
+      }
+      if (!gpsRefreshTimer) {
+        gpsRefreshTimer = setInterval(() => {
+          if (!document.hidden && isGpsAddrEnabled()) {
+            if (!gpsLastFixAt || (Date.now() - gpsLastFixAt) > 30000) {
+              requestFreshGpsOnce();
+            }
+          }
+        }, 30000);
+      }
+    }
+
+    function stopGpsTracking() {
+      if (gpsWatchId !== null && navigator.geolocation) {
+        try { navigator.geolocation.clearWatch(gpsWatchId); } catch (e) {}
+      }
+      gpsWatchId = null;
+      if (gpsRefreshTimer) {
+        clearInterval(gpsRefreshTimer);
+        gpsRefreshTimer = null;
+      }
+      if (gpsThrottleTimer) {
+        clearTimeout(gpsThrottleTimer);
+        gpsThrottleTimer = null;
+      }
+      gpsGeocodeSeq++;
+      gpsFixing = false;
+      gpsRoadAddress = '';
+      gpsAddrLat = null;
+      gpsAddrLon = null;
+      gpsLastFixAt = 0;
+      refreshLocPreview();
+    }
+
+    function prefetchGpsAddressQuietly(force) {
+      if (force || isGpsAddrEnabled()) startGpsTracking(true);
     }
 
     function checkBeforeFilePick() {
@@ -1884,7 +2067,7 @@
         }
       }
 
-      const kst = formatKstParts(Date.now());
+      const kst = formatKstParts((meta && meta.capturedAtMs) ? meta.capturedAtMs : Date.now());
       const rowBaseY = cursorY - lineGap * 0.35;
       ctx.font = `800 ${fontTime}px ${fontFamily}`;
       ctx.fillStyle = '#FFFFFF';
@@ -2631,8 +2814,9 @@
       let finalThumb = thumbDataUrl || '';
       if (finalThumb) {
         const meta = {
-          startLoc: (tabletWorkState?.startLocation || '').trim(),
-          roadAddress: (tabletWorkState?.roadAddress || '').trim() || gpsRoadAddress
+          startLoc: getSyncedStartLoc(),
+          roadAddress: getSyncedRoadAddr(),
+          capturedAtMs: Date.now()
         };
         try { finalThumb = await renderWatermarkedUrl(finalThumb, meta, 960, 0.80); } catch (e) {}
       }
@@ -2819,17 +3003,16 @@
       recCanvas.width = rw;
       recCanvas.height = rh;
       const rCtx = recCanvas.getContext('2d');
-      const meta = {
-        startLoc: getSyncedStartLoc(),
-        roadAddress: getSyncedRoadAddr()
-      };
       const effectiveZoom = camHardwareZoomSupported ? 1.0 : camZoomRatio;
 
       let stopped = false;
       const drawFrame = () => {
         if (stopped) return;
         drawZoomedSource(rCtx, video, video.videoWidth, video.videoHeight, rw, rh, effectiveZoom);
-        drawWatermarkOnCtx(rCtx, rw, rh, meta);
+        drawWatermarkOnCtx(rCtx, rw, rh, {
+          startLoc: getSyncedStartLoc(),
+          roadAddress: getSyncedRoadAddr()
+        });
         recRafId = requestAnimationFrame(drawFrame);
       };
       drawFrame();
@@ -2903,7 +3086,8 @@
       if (!Array.isArray(rawUrls) || !rawUrls.length) return;
       const meta = {
         startLoc: getSyncedStartLoc(),
-        roadAddress: getSyncedRoadAddr()
+        roadAddress: getSyncedRoadAddr(),
+        capturedAtMs: Date.now()
       };
       const added = [];
       for (let i = 0; i < rawUrls.length; i++) {
@@ -2998,7 +3182,8 @@
       }
       const meta = {
         startLoc: getSyncedStartLoc(),
-        roadAddress: getSyncedRoadAddr()
+        roadAddress: getSyncedRoadAddr(),
+        capturedAtMs: Date.now()
       };
       const effectiveZoom = camHardwareZoomSupported ? 1.0 : camZoomRatio;
       const dataUrl = renderWatermarkedSource(video, video.videoWidth, video.videoHeight, meta, 2048, 0.90, effectiveZoom);
@@ -3069,7 +3254,8 @@
 
       const meta = {
         startLoc: getSyncedStartLoc(),
-        roadAddress: getSyncedRoadAddr()
+        roadAddress: getSyncedRoadAddr(),
+        capturedAtMs: Date.now()
       };
 
       try {
@@ -3367,8 +3553,25 @@
       syncWmSettingsToInputs();
       loadAllGalleryFromDb();
       if (useGpsAddr) {
-        prefetchGpsAddressQuietly(true);
+        startGpsTracking(true);
       }
+      const handleGpsResume = () => {
+        if (document.hidden || !isGpsAddrEnabled()) return;
+        if (gpsLastFixAt > 0 && (Date.now() - gpsLastFixAt) > GPS_RESUME_CLEAR_MS) {
+          gpsRoadAddress = '';
+          gpsAddrLat = null;
+          gpsAddrLon = null;
+          gpsLastFixAt = 0;
+          gpsFixing = true;
+          gpsGeocodeSeq++;
+          refreshLocPreview();
+          startGpsTracking(true);
+        } else {
+          requestFreshGpsOnce();
+        }
+      };
+      document.addEventListener('visibilitychange', handleGpsResume);
+      window.addEventListener('pageshow', handleGpsResume);
       if (savedId && savedPw) {
         pullTabletWorkState();
       } else {
